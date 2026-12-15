@@ -32,4 +32,6 @@ vercel.json指定npm --prefix web ci --include=dev安装，随后bash scripts/ve
 同批发布修复了两处只在真实/生产路径暴露的缺陷：候选区复制单元格样式抛 `StyleProxy`（真实 148 行嘉立创 BOM 触发）、网页固定传 `sort_mode="auto"` 被入口拒绝（会使线上"生成 Excel"整体不可用）。
 
 > 注（2026-12，口径变更，非本节历史记录的一部分）：公司规则 v2 主表已改为默认 12 列对齐本地模板，`原始BOM型号（核对后删）` 列由网页复选框 `include_raw_model` 控制、默认不附带；上段"13 列公司模板（含备注、原始BOM型号）"是当时线上核对结论。现行规范见 [docs/02-contracts.md](02-contracts.md) 附录 A.2–A.4。
+2026-12-15，提交 `05b1442` 经同一连接自动部署成功。线上核对：`/pyodide/bomcore-manifest.json` 200 且 `no-store`（version `34a504ed4b55f3a3`），`pyodide.asm.wasm` 与 `openpyxl-3.1.5` wheel 均 200；线上前端 `ExcelWorkspace` chunk 含新复选框 `excel-raw-model`（网页端默认导出 12 列，勾选后 13 列）；Chromium + 真实 Pyodide 用合成数据跑完 16 组用例（主表逐格回读、可选附表、5000 行、坏输入、原网页入口）全部通过，external/uploads/pageErrors 均 0。仅使用合成数据，未上传任何公司样例。
+
 后续推送相同生产分支会继续自动部署；本次地址说明更新不改变应用代码。个人项目用途改变时需自行重新核对套餐使用规则。
