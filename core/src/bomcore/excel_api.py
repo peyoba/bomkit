@@ -11,7 +11,7 @@ from dataclasses import asdict
 from importlib import resources
 
 from openpyxl import load_workbook
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles import Font, PatternFill
 
 from .grouping import clean_secondary_category, group_and_sort
 from .matching import build_material_rc_index, match_device
@@ -52,30 +52,31 @@ STATUS_FILLS = {
     "none": FILL_NONE,
     "non_component": FILL_NON_COMPONENT,
 }
-# 公司规则 v2 行底色（契约 v1.1 附录 A.3）：蓝＝非精确匹配；橙＝未定码/多候选；
-# 黄＝数量/位号异常；灰＝DNP/测试点等非贴装；无底色＝精确匹配或编码直查。
-FILL_FUZZY = PatternFill("solid", fgColor="DDEBF7", bgColor="DDEBF7")
-FILL_UNRESOLVED = PatternFill("solid", fgColor="FCE4D6", bgColor="FCE4D6")
-FILL_ANOMALY = PatternFill("solid", fgColor="FFF2CC", bgColor="FFF2CC")
+# DNP（不贴装）/非物料整行浅灰：用户确认保留的 v2 例外（其余行不做整行铺色）。
 FILL_NON_POP = PatternFill("solid", fgColor="EDEDED", bgColor="EDEDED")
-FILL_HELPER = PatternFill("solid", fgColor="EDEDED", bgColor="EDEDED")
-_FUZZY_LEVELS = {"model", "substring", "param"}
 _REF_LEVEL_MAP = {"位号匹配": "exact", "型号精确匹配": "exact", "型号匹配": "model",
                   "料号匹配": "substring", "参数匹配": "param"}
+# 主表匹配状态只允许这 7 类文案（与本地旧工具一致）；上一版继承/参考表只影响 level，
+# 文案仍按命中级归类，继承来源写入 Excel校对提示。
+_STD_STATUS = {
+    "exact": "精确匹配", "model": "型号匹配", "substring": "料号匹配",
+    "param": "参数匹配", "none": "未匹配", "non_component": "非物料", "skipped": "",
+}
+# 状态列底色：料号匹配与精确/型号匹配同为浅绿（旧工具基线；琥珀色仅留作旧版渲染兼容）。
+_V2_STATUS_FILLS = {
+    "exact": FILL_MATCH,
+    "model": FILL_MATCH,
+    "substring": FILL_MATCH,
+    "param": FILL_PARAM,
+    "none": FILL_NONE,
+    "non_component": FILL_NON_COMPONENT,
+}
+# 多候选/备选提示统一措辞：候选已在主表原地展开，不再有底部候选区。
+_EXPAND_HINT = "候选已在主表原地展开（候选i/n），请保留正确候选、删除其余候选行"
 
 
-def row_fill_v2(item: dict, result: dict) -> PatternFill | None:
-    """公司规则 v2 的行底色判定（见模块顶部注释）。"""
-    fields, match = item["fields"], item["match"]
-    if fields.get("anomaly"):
-        return FILL_ANOMALY
-    if match["level"] in ("multi", "none"):
-        return FILL_UNRESOLVED
-    if match["level"] == "non_component" or fields.get("dnp"):
-        return FILL_NON_POP
-    if match["level"] in _FUZZY_LEVELS or (match.get("source") == "reference"):
-        return FILL_FUZZY
-    return None
+def _standard_status(level: str) -> str:
+    return _STD_STATUS.get(level, "")
 
 
 def material_input(rows):
@@ -151,9 +152,9 @@ def _lineage_result(item, prev, ref_entries, kind, materials, rc_index, code_to_
                 if level in ("model", "substring", "param"):
                     note += "，建议人工确认"
                 if level == "multi":
-                    note += "；候选见底部候选区，请选定"
+                    note += "；" + _EXPAND_HINT
                 return {
-                    "level": level, "status_text": f"参考表·{level_text}",
+                    "level": level, "status_text": _standard_status(level),
                     "confidence": "high" if level_text in ("位号匹配", "型号精确匹配") else "medium",
                     "candidates": cands,
                 }, note, "reference"
@@ -178,7 +179,7 @@ def _lineage_result(item, prev, ref_entries, kind, materials, rc_index, code_to_
             if result["level"] in ("model", "substring", "param", "multi"):
                 note += "，建议人工确认"
             if result["level"] == "multi":
-                note += "；候选见底部候选区，请选定"
+                note += "；" + _EXPAND_HINT
             return result, note, ""
         if result["level"] == "none":
             note = "系统无匹配，需新建编码"
@@ -195,7 +196,7 @@ def _lineage_result(item, prev, ref_entries, kind, materials, rc_index, code_to_
             direct = code_to_material.get(inherited.code)
             if direct is not None:
                 return {
-                    "level": "exact", "status_text": "编码直查（上一版）", "confidence": "high",
+                    "level": "exact", "status_text": _standard_status("exact"), "confidence": "high",
                     "candidates": [{"code": direct.code, "name": direct.name, "spec": direct.spec}],
                 }, "【上一版继承】同位号同值，规格按金蝶刷新", "previous"
             dead = inherited.code
@@ -206,7 +207,7 @@ def _lineage_result(item, prev, ref_entries, kind, materials, rc_index, code_to_
             return result, "；".join(notes), source
         # 没有金蝶表可核验：直接沿用上一版编码与规格
         return {
-            "level": "exact", "status_text": "编码直查（上一版）", "confidence": "medium",
+            "level": "exact", "status_text": _standard_status("exact"), "confidence": "medium",
             "candidates": [inherited.as_candidate()],
         }, "【上一版继承】未提供金蝶表，沿用上一版规格", "previous"
     if inherited is not None and split:
@@ -230,9 +231,6 @@ def analyze_excel(bom_rows, material_rows=None, platform="auto", previous_rows=N
         if lineage:
             refs.append(lineage)
     ref_entries = [e for lineage in refs for e in lineage.entries]
-    category_order = list(prev.category_order if prev else [])
-    for lineage in refs:
-        category_order += [c for c in lineage.category_order if c not in category_order]
     company_v2 = sort_mode == "company" or prev is not None or bool(refs)
     raw_groups = defaultdict(list)
     inputs = []
@@ -297,7 +295,7 @@ def analyze_excel(bom_rows, material_rows=None, platform="auto", previous_rows=N
                     if result["level"] in ("model", "substring", "param", "multi"):
                         note += "，建议人工确认"
                     if result["level"] == "multi":
-                        note += "；候选见底部候选区，请选定"
+                        note += "；" + _EXPAND_HINT
                 elif result["level"] == "none":
                     note = "系统无匹配，需新建编码"
                     suggestions = suggest_near(item, materials, rc_index)
@@ -325,6 +323,9 @@ def analyze_excel(bom_rows, material_rows=None, platform="auto", previous_rows=N
             note = "【DNP 不贴装】" + ("；" + note if note else "")
         elif match["level"] == "non_component" and not note:
             note = "【非物料】测试点/孔位"
+        # 旧工具按未清洗的 Secondary Category 判类别（"场效应管(MOSFET)" 命中 MOSFET=7），
+        # 显示名仍用清洗后的文本，故两者都留一份供排序使用。
+        fields["category_raw"] = fields["category"]
         fields["category"] = clean_secondary_category(fields["category"])
         fields["note"] = note
         fields["anomaly"] = False
@@ -343,7 +344,7 @@ def analyze_excel(bom_rows, material_rows=None, platform="auto", previous_rows=N
             }
         )
     if company_v2:
-        items = order_items(items, category_order)
+        items = order_items(items)
     return {
         "items": items,
         "profile": profile,
@@ -368,20 +369,47 @@ def analyze_excel(bom_rows, material_rows=None, platform="auto", previous_rows=N
     }
 
 
-_V2_COLUMNS = {
+# 公司规则 v2 主表布局（规范第 2 节）：默认与本地旧工具同为 A–L 共 12 列；
+# include_raw_model=True 时在 J 插入"原始BOM型号（核对后删）"，JLC规格/Description/匹配状态顺延为 K/L/M。
+_V2_STANDARD_HEADERS = ["序号", "物料编码", "物料名称", "规格型号（金蝶）", "位号", "数量",
+                        "封装", "厂商", "备注"]
+_V2_AUX_HEADERS = ["JLC规格", "Description", "匹配状态"]
+_V2_RAW_MODEL_HEADER = "原始BOM型号（核对后删）"
+_V2_TAIL_LETTERS = ("J", "K", "L", "M")
+# A–I 为常规内容列；I（备注）数据行留空，由 _company_workbook_v2 清成真空单元格。
+_V2_HEAD_COLUMNS = {
     "A": "seq", "B": "code", "C": "material_name", "D": "material_spec",
-    "E": "designator", "F": "qty", "G": "footprint", "H": "manufacturer",
-    "I": "note", "J": "source_text", "K": "mpn", "L": "description", "M": "match_status",
+    "E": "designator", "F": "qty", "G": "footprint", "H": "manufacturer", "I": None,
 }
-_V2_HEADERS = ["序号", "物料编码", "物料名称", "规格型号（金蝶）", "位号", "数量", "封装", "厂商",
-               "备注", "原始BOM型号（核对后删）", "JLC规格", "Description", "匹配状态"]
-_V2_WIDTHS = {"A": 9.625, "B": 16, "C": 22.875, "D": 47, "E": 60, "F": 8, "G": 13, "H": 15,
-              "I": 16, "J": 30, "K": 14, "L": 20, "M": 14}
-_V2_LEGEND = ("备注：🟨 黄行＝数量/位号异常；🟧 橙行＝未定码/多候选（编码格黄底）；"
-              "🟦 蓝行＝非精确匹配（型号/参数/参考表，建议人工确认）；"
-              "⬜ 灰行＝DNP/测试点等非贴装；无底色＝精确匹配或编码直查。"
-              "排序＝按上一版物料类别顺序分组、组内阻容值升序，多候选集中，DNP/测试点最后；"
-              "\"原始BOM型号\"列为新版 BOM 原文，核对后整列删除。")
+_V2_HEAD_WIDTHS = {"A": 6, "B": 16, "C": 17, "D": 47, "E": 60, "F": 8, "G": 13, "H": 15, "I": 10}
+_STANDARD_COLS = 9  # 组底色只铺 A–I；辅助列 J 起保持白底
+
+
+def _v2_layout(include_raw_model: bool):
+    """按是否附带"原始BOM型号"列生成 (columns, headers, widths)，禁止硬编码 12/13。"""
+    tail_fields = ["mpn", "description", "match_status"]
+    tail_widths = [30, 15, 14]
+    tail_headers = list(_V2_AUX_HEADERS)
+    if include_raw_model:
+        tail_fields.insert(0, "source_text")
+        tail_widths.insert(0, 14)
+        tail_headers.insert(0, _V2_RAW_MODEL_HEADER)
+    columns, widths = dict(_V2_HEAD_COLUMNS), dict(_V2_HEAD_WIDTHS)
+    for letter, field, width in zip(_V2_TAIL_LETTERS, tail_fields, tail_widths):
+        columns[letter] = field
+        widths[letter] = width
+    return columns, _V2_STANDARD_HEADERS + tail_headers, widths
+
+
+_EMPTY_BOARD_SUFFIX = re.compile(r"[（(]\s*空\s*[)）]\s*$")
+
+
+def _bare_board_name(name) -> str:
+    """PCB 空板行名称：本地基线写成 "<名称>(空)"（半角括号）；已带 (空) 时只统一括号，不重复拼接。"""
+    text = cell_text(name).strip()
+    if not text:
+        return ""
+    return _EMPTY_BOARD_SUFFIX.sub("", text).strip() + "(空)"
 
 
 def _company_workbook(items, meta, has_material):
@@ -436,19 +464,12 @@ def _company_workbook(items, meta, has_material):
     return workbook, row_number - 5, quantity
 
 
-def _selected(match: dict) -> dict:
-    """当前选中候选：v2 的行底色与缺码判断都以此为准。"""
-    cands = match.get("candidates") or []
-    if not cands:
-        return {"code": "", "name": "", "spec": "", "level": match.get("level", "none")}
-    idx = match.get("selected", 0) or 0
-    chosen = dict(cands[idx] if 0 <= idx < len(cands) else cands[0])
-    chosen.setdefault("level", match.get("level", "none"))
-    return chosen
+def _company_workbook_v2(items, meta, has_material, include_raw_model=False):
+    """公司规则 v2：主表原地展开候选、按级别/候选组着色，日志留给 Excel校对提示。
 
-
-def _company_workbook_v2(items, meta, has_material):
-    """公司规则 v2（契约 v1.1 附录 A）：主表每项一行 + 底部候选区 + 分级行底色。"""
+    默认 12 列对齐本地旧工具 A–L；include_raw_model=True 追加"原始BOM型号（核对后删）"核对列。
+    备注列数据行留空，处理过程（继承/位号拆分/候选/备选/警告）全部写入 Excel校对提示。
+    """
     for item in items:
         fields = item["fields"]
         if len(fields["designator"]) > 32767:
@@ -456,106 +477,72 @@ def _company_workbook_v2(items, meta, has_material):
         if any(isinstance(v, str) and len(v) > 32767 for v in fields.values()):
             raise ProfileError("INVALID_ROWS", "合并后字段超过Excel单元格32767字符限制，请拆分输入后重试")
         match = item["match"]
-        # 多候选项在主表只留推荐编码一行，其余候选进底部候选区（render 依 manual_code 判单行）。
-        if match["level"] == "multi" and match["candidates"]:
-            match["manual_code"] = match["candidates"][match.get("selected", 0)]["code"]
+        # 候选不再收进底部候选区：清 manual_code 让 render 原地展开（共享序号 + 候选i/n）。
+        match["manual_code"] = None
+        # 先记下候选来源（参数匹配候选走双蓝交替，其余走双橙），再统一成 7 类标准状态文案。
+        match["param_group"] = "参数匹配" in cell_text(match.get("status_text"))
+        level = match.get("level")
+        match["status_text"] = "候选1/1" if level == "multi" else _standard_status(level)
+    columns, headers, widths = _v2_layout(include_raw_model)
     profile = json.loads(resources.files("bomcore").joinpath("presets/default_output_template.json").read_text())
-    profile["columns"] = dict(_V2_COLUMNS)
-    profile["headers"] = list(_V2_HEADERS)
-    profile["column_widths"] = dict(_V2_WIDTHS)
+    profile["columns"] = columns
+    profile["headers"] = headers
+    profile["column_widths"] = widths
+    # 着色全部由本函数按规范第 5 节处理，关掉 render 的旧级别配色避免覆盖。
+    profile["style"] = {**profile.get("style", {}), "status_colors": False,
+                        "missing_highlight": False, "dnp_highlight": False}
+    meta = {**meta, "pcb_name": _bare_board_name(meta.get("pcb_name"))}
     workbook = load_workbook(io.BytesIO(render(items, profile, meta)))
     ws = workbook.active
-    total_cols = max(_col_index(c) for c in _V2_COLUMNS)
-    row_number, quantity, candidates = 5, 0, []
+    total_cols = len(columns)
+    status_col, desc_col = total_cols, total_cols - 1
+    row_number, quantity, group_index = 5, 0, 0
     for item in items:
         fields, match = item["fields"], item["match"]
-        for cell in ws[row_number]:
-            cell.fill = PatternFill()
-        chosen = _selected(match)
-        # 未定码时规格列先填原始型号，避免空着（新建编码后再替换为系统规格）。
-        if not chosen.get("spec") and fields.get("source_text"):
-            safe_cell(ws, row_number, 4, fields["source_text"])
-        fill = row_fill_v2(item, chosen)
-        if fill is not None:
-            for col in range(1, total_cols + 1):
-                ws.cell(row_number, col).fill = fill
-        for col in (10, 11, 12):  # 原始BOM型号 / JLC规格 / Description 辅助列灰底
-            ws.cell(row_number, col).fill = FILL_HELPER
-        if has_material and (fields.get("mpn") or fields.get("value")) \
-                and match["level"] not in ("non_component", "skipped") and not chosen.get("code"):
-            ws.cell(row_number, 2).fill = FILL_MISSING
-        if fields.get("dnp"):
-            ws.cell(row_number, 12).fill = FILL_DNP
-        ws.cell(row_number, 9).alignment = Alignment(vertical="center", wrap_text=True)
-        ws.cell(row_number, 10).alignment = Alignment(vertical="center", wrap_text=True)
-        note_len = len(cell_text(fields.get("note")))
-        if note_len > 16:
-            ws.row_dimensions[row_number].height = 15 * (note_len // 16 + 1)
-        if match["level"] == "multi" or match.get("suggestions"):
-            candidates.append(item)
-        quantity += fields["qty"]
-        row_number += 1
-    if candidates:
-        row_number = _write_candidate_zone(ws, row_number, candidates, total_cols)
-    return workbook, row_number - 5, quantity
-
-
-def _write_candidate_zone(ws, row_number: int, candidates: list[dict], total_cols: int) -> int:
-    """底部候选区：多候选待拍板 + 未定码行的备选型号，选用后填回主表并删除本区。"""
-    border = Border(left=Side(style="thin"), right=Side(style="thin"),
-                    top=Side(style="thin"), bottom=Side(style="thin"))
-    ws.merge_cells(start_row=row_number, start_column=1, end_row=row_number, end_column=total_cols)
-    title = ws.cell(row_number, 1)
-    title.value = ("▼ 候选区：多候选待拍板项，以及未定码项的备选型号（值相同封装不同/近似型号）。"
-                   "选用则把编码填入主表对应序号行，再删除本区所有行。")
-    title.font = Font(bold=True)
-    title.alignment = Alignment(vertical="center", wrap_text=True)
-    for col in range(1, total_cols + 1):
-        ws.cell(row_number, col).fill = FILL_UNRESOLVED
-        ws.cell(row_number, col).border = border
-    ws.row_dimensions[row_number].height = 20
-    row_number += 1
-    for item in candidates:
-        fields, match = item["fields"], item["match"]
-        seq_no = item["row_id"] + 2
-        if match["level"] == "multi":
-            cands, tag = list(match["candidates"]), "【候选·待确认】"
-        else:
-            cands, tag = list(match.get("suggestions") or []), "【备选·未定码】"
-        for k, cand in enumerate(cands, 1):
-            values = [f"{seq_no}-{k}", cand.get("code", ""), cand.get("name", ""), cand.get("spec", ""),
-                      fields.get("designator", ""), fields.get("qty", ""), fields.get("footprint", ""),
-                      None, f"{tag}选用则填入主表序{seq_no}，完成后删除本行",
-                      fields.get("source_text", ""), fields.get("mpn", ""), fields.get("description", ""),
-                      match.get("status_text", "")]
-            for col, value in enumerate(values, 1):
-                cell = ws.cell(row_number, col)
-                if value is None or value == "":
-                    cell.value = None
-                elif isinstance(value, (int, float)):
-                    cell.value = value
+        resolved = _resolve_row(item)
+        group_fill = None
+        if resolved["expand"]:
+            if match.get("param_group"):
+                group_fill = FILL_MULTI_PARAM_A if group_index % 2 == 0 else FILL_MULTI_PARAM_B
+            else:
+                group_fill = FILL_MULTI_A if group_index % 2 == 0 else FILL_MULTI_B
+            group_index += 1
+        dnp_row = bool(fields.get("dnp"))
+        non_component = match["level"] == "non_component"
+        for result in resolved["rows"]:
+            # 备注列是未填写单元格，不写空字符串占位。
+            ws.cell(row_number, 9).value = None
+            ws.cell(row_number, 9).data_type = "n"
+            for cell in ws[row_number]:
+                cell.fill = PatternFill()
+            if dnp_row or non_component:
+                # DNP/非物料保留整行浅灰；DNP 的 Description 再标暗红，非物料的状态列标浅灰。
+                for col in range(1, total_cols + 1):
+                    ws.cell(row_number, col).fill = FILL_NON_POP
+                if dnp_row:
+                    ws.cell(row_number, desc_col).fill = FILL_DNP
+                if non_component:
+                    ws.cell(row_number, status_col).fill = FILL_NON_COMPONENT
+            else:
+                if group_fill is not None:
+                    # 候选组交替色只铺常规内容列与状态列，辅助列保持白底。
+                    for col in range(1, _STANDARD_COLS + 1):
+                        ws.cell(row_number, col).fill = group_fill
+                    ws.cell(row_number, status_col).fill = group_fill
                 else:
-                    safe_cell(ws, row_number, col, value)
-                cell.fill = FILL_UNRESOLVED
-                cell.border = border
-                cell.alignment = Alignment(vertical="center")
-            ws.row_dimensions[row_number].height = 15
+                    status_fill = _V2_STATUS_FILLS.get(result["level"])
+                    if status_fill is not None:
+                        ws.cell(row_number, status_col).fill = status_fill
+            # 缺码/缺规格的黄色提示优先于底色：DNP 行即使整行灰底也仍标出待补编码。
+            if has_material and (fields.get("mpn") or fields.get("value")) \
+                    and result["level"] not in ("non_component", "skipped"):
+                if not result.get("code"):
+                    ws.cell(row_number, 2).fill = FILL_MISSING
+                if not result.get("spec"):
+                    ws.cell(row_number, 4).fill = FILL_MISSING
+            quantity += fields["qty"]
             row_number += 1
-    ws.merge_cells(start_row=row_number, start_column=1, end_row=row_number, end_column=total_cols)
-    legend = ws.cell(row_number, 1)
-    legend.value = _V2_LEGEND
-    legend.font = Font(size=9)
-    legend.alignment = Alignment(vertical="center", wrap_text=True)
-    ws.row_dimensions[row_number].height = 46
-    row_number += 1
-    return row_number
-
-
-def _col_index(letter: str) -> int:
-    idx = 0
-    for ch in letter:
-        idx = idx * 26 + (ord(ch.upper()) - ord("A") + 1)
-    return idx
+    return workbook, row_number - 5, quantity
 
 
 _CONFLICTS = {
@@ -586,10 +573,14 @@ def _trace(workbook, analysis, bom_rows):
     for item in analysis["items"]:
         match, fields = item["match"], item["fields"]
         messages = []
+        # 主表备注列留空：匹配方式、上一版继承、位号拆分、备选型号等过程日志全部落到本页。
+        note = cell_text(fields.get("note"))
+        if note:
+            messages.append(note)
         if match["level"] == "multi":
             messages.append("同组候选已展开；请在Excel保留正确候选、删除其余候选，不能直接将展示数量合计用于采购")
         elif match["level"] == "substring":
-            messages.append("低置信度料号匹配，请在Excel核对完整规格；主表状态列按旧工具标为琥珀色")
+            messages.append("低置信度料号匹配，请在Excel核对完整规格")
         elif match["level"] == "param":
             messages.append("参数匹配，请在Excel核对电压、介质、厂商等完整要求")
         elif match["level"] == "none":
@@ -639,6 +630,10 @@ def convert_excel(args: dict) -> dict:
     include_trace = args.get("include_trace", False)
     if not isinstance(include_trace, bool):
         raise ProfileError("INVALID_ROWS", "附表选项必须为布尔值")
+    # 主表核对列：默认 12 列对齐本地模板；勾选后追加"原始BOM型号（核对后删）"成为 13 列。
+    include_raw_model = args.get("include_raw_model", False)
+    if not isinstance(include_raw_model, bool):
+        raise ProfileError("INVALID_ROWS", "「原始BOM型号」列选项必须为布尔值")
     previous_rows = args.get("previous_rows")
     reference_rows = args.get("reference_rows") or []
     if previous_rows is not None and not isinstance(previous_rows, list):
@@ -667,7 +662,7 @@ def convert_excel(args: dict) -> dict:
     company_v2 = sort_mode == "company"
     if company_v2:
         workbook, count, quantity = _company_workbook_v2(
-            analysis["items"], meta, args.get("material_rows") is not None)
+            analysis["items"], meta, args.get("material_rows") is not None, include_raw_model)
     else:
         workbook, count, quantity = _company_workbook(
             analysis["items"], meta, args.get("material_rows") is not None)

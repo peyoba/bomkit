@@ -12,6 +12,8 @@ export interface ExcelArgs {
   platform: Platform;
   meta: {pcba_name: string; pcba_model: string; pcb_name: string; pcb_model: string};
   include_trace: boolean;
+  /** 主表核对列：默认不附带，输出 12 列对齐本地模板；true 时插入"原始BOM型号（核对后删）"成为 13 列。 */
+  include_raw_model?: boolean;
 }
 
 export interface ExcelResult {

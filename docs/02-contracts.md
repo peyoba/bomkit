@@ -301,9 +301,13 @@ web 端在真实 core 就绪前用这些 fixture mock Worker 响应。
 {
   "previous_rows": "[[\"物料编码\",\"规格型号（金蝶）\",\"位号\",…], …] | null",
   "reference_rows": ["<rows-JSON>", "…"],
-  "sort_mode": "auto | legacy | company"
+  "sort_mode": "auto | legacy | company",
+  "include_raw_model": false
 }
 ```
+
+- `include_raw_model`（布尔，默认 `false`）：仅影响 v2 主表——`false` 输出 12 列对齐本地模板；
+  `true` 在 J 列插入"原始BOM型号（核对后删）"，JLC规格/Description/匹配状态顺延为 K/L/M。
 
 - 两个行集都遵循第 2 节 rows 规则（全字符串、空值为 `""`），内容是**已定稿的成品 PCBA BOM**：
   至少含 `物料编码`、`规格型号（金蝶）`、`位号` 三列表头；表头行可在前 30 行内任意位置。
@@ -317,60 +321,76 @@ web 端在真实 core 就绪前用这些 fixture mock Worker 响应。
 
 ### A.2 输出模板 v2（`sort_mode=company` 或给了谱系输入时启用）
 
-列结构（13 列，`columns` 键 A–M）：
+默认列结构（12 列，`columns` 键 A–L，与本地旧工具对齐）：
 
-| 列 | 字段 | 说明 |
-|---|---|---|
-| A | `seq` | 序号，按 A.4 排序后连续编号 |
-| B | `code` | 物料编码 |
-| C | `material_name` | 物料名称（系统优先，缺失回退类别） |
-| D | `material_spec` | 规格型号（金蝶）；未定码时先填新版原始型号 |
-| E | `designator` | 位号 |
-| F | `qty` | 数量 |
-| G | `footprint` | 封装 |
-| H | `manufacturer` | 厂商 |
-| I | `note` | **备注**：匹配方式（`【上一版继承】`/`【参考表·型号匹配】`/`【参数匹配】`…）、`【DNP 不贴装】`、位号/数量异常 |
-| J | `source_text` | **原始BOM型号（核对后删）**：新版 BOM 原文（嘉立创 Comment，含 `-DNP`） |
-| K | `mpn` | JLC规格 / 器件型号 |
-| L | `description` | Description（DNP 时单元格标暗红） |
-| M | `match_status` | 匹配状态文字 |
+| 列 | 字段 | 宽 | 说明 |
+|---|---|---|---|
+| A | `seq` | 6 | 序号，按 A.4 排序后连续编号（多候选共享同一序号） |
+| B | `code` | 16 | 物料编码（缺码 `FFFF00` 黄） |
+| C | `material_name` | 17 | 物料名称（系统优先，缺失回退类别） |
+| D | `material_spec` | 47 | 规格型号（金蝶）；未匹配**留空**（`FFFF00` 黄） |
+| E | `designator` | 60 | 位号（唯一允许换行的列） |
+| F | `qty` | 8 | 数量 |
+| G | `footprint` | 13 | 封装 |
+| H | `manufacturer` | 15 | 厂商 |
+| I | — | 10 | 备注：数据行留空，仅 PCB 空板行写 `PCB` |
+| J | `mpn` | 30 | JLC规格 / 器件型号 |
+| K | `description` | 15 | Description（DNP 时单元格标 `E6B8AF` 暗红） |
+| L | `match_status` | 14 | 匹配状态文字 |
 
-多候选项在主表只占一行（推荐编码），其余候选与"未定码行的备选型号"统一放**底部候选区**
-（`序号-1`、`序号-2`… 交替橙底，尾行图例）。
+`include_raw_model=true` 时插入 `J=source_text`（原始BOM型号（核对后删），宽 14），
+JLC规格/Description/匹配状态顺延为 K/L/M（宽 30/15/14）。
 
-### A.3 行底色 v2（与 A.2 配套；覆盖第 7 节状态色的公司口径）
+- **候选原地展开**：多候选按唯一编码连续展开成多行、共享 `序号`，状态依次写 `候选i/n`；
+  未定码行的备选型号不再单独成区，改写到 `Excel校对提示`。
+- **处理日志**（`【上一版继承】`/`【位号拆分】`/匹配方式/备选/组内差异/警告）全部写入
+  `Excel校对提示`（`主表序号` 按最终序号回填），主表备注列保持空白。
+- 行高：`max(15, (len(位号)//60 + 1) * 15)`，不再因备注文本撑高行。
+- 匹配状态只允许 7 类文案：`精确匹配`、`料号匹配`、`型号匹配`、`参数匹配`、`候选i/n`、`未匹配`、`非物料`；
+  上一版继承与参考表命中按命中级归入上述文案，来源记入提示页。
+- 头两行与空板行：R1 高 25、R2 高 20，合并 `A1:L1`、`D2:E2`、`G2:L2`（13 列时为 `…:M`）；
+  空板行 C4 = `<PCB空板名称>(空)`（半角括号，名称为空时不拼接）。
 
-| 情形 | 行底色 |
+### A.3 配色 v2（与 A.2 配套；覆盖第 7 节状态色的公司口径）
+
+| 情形 | 着色 |
 |---|---|
-| 精确匹配 / 编码直查（含上一版继承且金蝶可查） | 无底色 |
-| 非精确匹配：型号匹配、料号匹配、参数匹配、参考表命中、位号拆分 | `DDEBF7` 蓝（建议人工确认） |
-| 未定码 / 多候选 | `FCE4D6` 橙（编码格 `FFFF00` 黄） |
-| 位号数与数量不一致 | `FFF2CC` 黄 |
-| DNP / 测试点等非贴装 | `EDEDED` 灰 |
+| 常规行（精确/型号/料号/参数匹配） | 正文无底色；仅状态列：精确/型号/料号 `C6EFCE`，参数 `BDD7EE` |
+| 未匹配 | B、D 两列 `FFFF00` 黄；状态列 `FFC7CE` |
+| 多候选组 | 组交替色只铺 A–I 与状态列，辅助列（JLC规格/Description，及可选的原始BOM型号）白底；<br>料号/型号类 `FFE0B2` / `FFF3E0`，参数类 `D6E4F0` / `E9EFF7`，按组序奇偶交替 |
+| 非物料（测试点/孔位等） | 整行 `EDEDED` 灰；状态列 `D9D9D9` |
+| DNP（不贴装） | 整行 `EDEDED` 灰（覆盖候选组色）；Description 单元格 `E6B8AF` 暗红 |
 
 ### A.4 排序规则（公司口径）
 
-1. `DNP`/非物料项整段放最后（通常整段删除）；多候选项集中在正常项之后、DNP 之前。
-2. 正常项按**类别顺序**分组：类别序取自上一版（其次参考表）成品 BOM 中 `物料名称` 首次出现顺序；
-   未出现的类别按内置 `COMPONENT_ORDER` 兜底。
-3. 组内阻容按物理值升序（`0Ω → 10Ω → 1k → 100k`；`pF → nF → µF`）；非阻容保持原 BOM 顺序。
-4. "需新建编码"与模糊匹配项**不单独挪动**，留在各自类别位置，靠备注与底色标注。
+1. `DNP` 项整段放最后；测试点/孔位等非物料与空类别项排在其前（"正常 → 非物料/空类别 → DNP"）。
+2. 正常项按类别分组：类别取 BOM 的 `Secondary Category` **原文**（含括号补充，如
+   `场效应管(MOSFET)` 命中 `MOSFET`），按内置 `COMPONENT_ORDER` 关键词表映射，未识别归 11。
+3. 同类别内按 BOM `Name`（元件值/型号）文本升序，空值排在有值之后（对齐旧工具 pandas NaN 置后）。
+4. 多候选组随所属元件整体移动；"需新建编码"与模糊匹配项不单独挪动，靠状态与底色标注。
 
 ### A.5 CLI 新增参数
 
 ```bash
 bomkit <新版BOM.xlsx> [-m 物料表.xlsx] [--old 上一版成品BOM.xlsx] \
-       [--ref 参考表1.xlsx] [--ref 参考表2.xlsx] [--sort auto|legacy|company] [-o 输出.xlsx]
+       [--ref 参考表1.xlsx] [--ref 参考表2.xlsx] [--sort auto|legacy|company] \
+       [--with-trace] [--with-raw-model] [-o 输出.xlsx]
 ```
 
 - `--old` / `--ref` 会自动挑选文件中含 `物料编码/规格型号/位号` 表头的工作表。
 - `--sort auto`（默认）：给了 `--old`/`--ref` 即用公司规则 v2，否则保持旧工具排序与 12 列输出。
+- `--with-trace`：附 `原始输入`、`Excel校对提示` 两页，不改主表。
+- `--with-raw-model`：仅对 v2 生效，追加"原始BOM型号（核对后删）"列（13 列）；默认不附带（12 列，同 A.2）。
 
 ### A.6 v1.1 变更记录
 
 1. 新增 `bomcore.lineage`（谱系加载、位号联结、参考表检索、备选推荐、v2 排序）。
 2. `parse_bom_rc_value(name, footprint=None)` 增补：封装以 `R` 开头时把裸数值（`499`、`1k`）解析为电阻。
    不传 `footprint` 时行为与 v1 完全一致。
-3. `render._write_builtin_header` 支持 `output_template.headers` / `column_widths` 覆盖内置表头与列宽
-   （缺省行为不变），供 A.2 的 13 列模板使用。
-4. 验收测试：`core/tests/test_lineage.py`（继承/死码/位号拆分/裸值/参考表/排序/底色/候选区/输入校验）。
+3. 2026-12 Excel 输出优化（A.2–A.4 已按此更新）：v2 主表默认 12 列对齐本地旧工具，
+   `原始BOM型号` 列改为 `include_raw_model` 可选；多候选原地展开并移除底部候选区/图例行；
+   备注列留空、日志进 `Excel校对提示`；配色回归状态列分级 + DNP/非物料整行浅灰；
+   排序改为 `COMPONENT_ORDER` 分类基线。`sort_mode=legacy` 与不给谱系输入的旧路径输出不变。
+4. `render._write_builtin_header` 支持 `output_template.headers` / `column_widths` 覆盖内置表头与列宽
+   （缺省行为不变），供 A.2 的 12/13 列模板使用。
+5. 验收测试：`core/tests/test_lineage.py`（继承/死码/位号拆分/裸值/参考表/排序/底色/候选原地展开/输入校验）。

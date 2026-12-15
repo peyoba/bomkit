@@ -34,6 +34,8 @@ export interface SessionState {
   excelMeta: ExcelMeta;
   excelFilename: string;
   excelTrace: boolean;
+  /** 是否附带主表"原始BOM型号（核对后删）"列（默认关：12 列对齐本地模板）。 */
+  excelRawModel: boolean;
 
   reviewSnapshot: ReviewSnapshot | null;
   reviewTemplate: ReviewTemplate | null;
@@ -59,6 +61,7 @@ export interface SessionState {
   setExcelMeta: (meta: ExcelMeta) => void;
   setExcelFilename: (filename: string) => void;
   setExcelTrace: (trace: boolean) => void;
+  setExcelRawModel: (rawModel: boolean) => void;
   setReviewSnapshot: (snapshot: ReviewSnapshot | null) => void;
   updateReviewSnapshot: (updater: (snapshot: ReviewSnapshot) => ReviewSnapshot) => void;
   patchReview: (patch: Partial<Pick<SessionState, "reviewTemplate" | "reviewTitle" | "reviewBatch" | "reviewReviewer" | "reviewPendingOnly" | "reviewSearch">>) => void;
@@ -87,6 +90,7 @@ const emptyExcel = {
   excelMeta: {pcba_name: "", pcba_model: "", pcb_name: "", pcb_model: ""} as ExcelMeta,
   excelFilename: "",
   excelTrace: true,
+  excelRawModel: false,
 };
 
 const emptyReview = {
@@ -120,6 +124,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   setExcelMeta: (excelMeta) => set({ excelMeta }),
   setExcelFilename: (excelFilename) => set({ excelFilename }),
   setExcelTrace: (excelTrace) => set({ excelTrace }),
+  setExcelRawModel: (excelRawModel) => set({ excelRawModel }),
   setReviewSnapshot: (reviewSnapshot) => set({ reviewSnapshot }),
   updateReviewSnapshot: (updater) => set((state) => ({ reviewSnapshot: state.reviewSnapshot ? updater(state.reviewSnapshot) : null })),
   patchReview: (patch) => set(patch),

@@ -37,7 +37,8 @@ async function setInput(bom,material,meta,trace){
   await page.locator('#bom-file').setInputFiles(bom);
   await page.locator('#material-file').setInputFiles(material || []);
   for(const [key,label] of [['pcba_name','PCBA名称'],['pcba_model','PCBA型号'],['pcb_name','PCB空板名称'],['pcb_model','PCB空板型号']]) await page.getByLabel(label,{exact:true}).fill(meta[key] || '');
-  await page.getByRole('checkbox').setChecked(trace);
+  // 导出选项有两个复选框（附原始输入/校对提示、原始BOM型号核对列），必须按 testid 精确定位。
+  await id('excel-trace').setChecked(trace);
   await ready();
 }
 async function download(name){

@@ -101,6 +101,7 @@ html, body { overflow-x: clip; background: var(--color-paper); }
 .e-checkbox-line { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); cursor: pointer; font-size: var(--text-sm); }
 .e-checkbox-line input { width: var(--space-4); height: var(--space-4); margin: 0; accent-color: var(--color-accent); flex-shrink: 0; }
 .e-row-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); align-items: end; }
+.e-checkbox-col { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 
 /* ── 文件格 ─────────────────────────────────────────── */
 .e-file-field { min-width: 0; }

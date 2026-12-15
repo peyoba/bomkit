@@ -30,4 +30,6 @@ vercel.json指定npm --prefix web ci --include=dev安装，随后bash scripts/ve
 2026-11-24，提交 `c9e49b7`→`fcc0423`→`3fad85b`→`dcb7306` 经同一连接自动部署（引擎 manifest version 随之变为 `9bc2a13777737d6c`，wheel 内已含 `bomcore/lineage.py`）。线上核对：首页/索引 chunk 200 且前端含"上一版成品 BOM / 物料参考表"上传位；`/pyodide/bomcore-manifest.json` 返回 no-store；Chromium + 真实 Pyodide 走一遍合成数据（嘉立创新版 BOM + 上一版成品 BOM + 金蝶物料库）→ 下载 → 回读：13 列公司模板（含备注、原始BOM型号）、PCBA 名称/型号从上一版继承、499Ω 参数命中、旧码 99.99.999.99999 改配 01.01.001.00873、两条上一版继承、DNP+位号数量不一致行被标注。仅使用合成数据，未上传任何公司样例。
 
 同批发布修复了两处只在真实/生产路径暴露的缺陷：候选区复制单元格样式抛 `StyleProxy`（真实 148 行嘉立创 BOM 触发）、网页固定传 `sort_mode="auto"` 被入口拒绝（会使线上"生成 Excel"整体不可用）。
+
+> 注（2026-12，口径变更，非本节历史记录的一部分）：公司规则 v2 主表已改为默认 12 列对齐本地模板，`原始BOM型号（核对后删）` 列由网页复选框 `include_raw_model` 控制、默认不附带；上段"13 列公司模板（含备注、原始BOM型号）"是当时线上核对结论。现行规范见 [docs/02-contracts.md](02-contracts.md) 附录 A.2–A.4。
 后续推送相同生产分支会继续自动部署；本次地址说明更新不改变应用代码。个人项目用途改变时需自行重新核对套餐使用规则。

@@ -225,10 +225,11 @@ def _write_builtin_header(ws, profile: dict, meta: dict, total_cols: int, has_ma
         if col_idx > 9:
             cell.fill = aux_header_fill
 
-    col_widths = {"A": 6, "B": 16, "C": 17, "D": 47, "E": 60, "F": 8, "G": 13,
-                  "H": 15, "I": 10, "J": 30, "K": 15}
+    builtin_widths = {"A": 6, "B": 16, "C": 17, "D": 47, "E": 60, "F": 8, "G": 13,
+                      "H": 15, "I": 10, "J": 30, "K": 15}
     if has_material:
-        col_widths["L"] = 14
+        builtin_widths["L"] = 14
+    col_widths = dict(profile.get("column_widths") or builtin_widths)
     for col, width in col_widths.items():
         ws.column_dimensions[col].width = width
 

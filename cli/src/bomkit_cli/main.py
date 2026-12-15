@@ -129,6 +129,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="附原始输入和Excel校对提示，不改变公司主表",
     )
     parser.add_argument(
+        "--with-raw-model",
+        action="store_true",
+        help="公司规则 v2 主表追加\"原始BOM型号（核对后删）\"列；默认 12 列对齐本地模板",
+    )
+    parser.add_argument(
         "--old",
         dest="previous_file",
         default=None,
@@ -189,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:
                     "pcb_model": args.pcb_model,
                 },
                 "include_trace": args.with_trace,
+                "include_raw_model": args.with_raw_model,
                 "previous_rows": previous_rows,
                 "reference_rows": reference_rows,
                 "sort_mode": "company" if sort_mode == "company" or (

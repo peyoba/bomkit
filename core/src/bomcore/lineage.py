@@ -341,51 +341,27 @@ def _prefer_candidates(cands: list[dict]) -> list[dict]:
 FUZZY_KEYS = ("料号匹配", "型号匹配", "参数匹配", "预处理匹配", "参考表", "位号拆分", "暂配", "建议人工确认")
 
 
-def item_tier(item: dict) -> int:
-    """0 正常排序（含需新建/模糊匹配，靠备注与颜色标注）→ 1 多候选待拍板 → 2 DNP/测试点等非贴装，集中放最后。"""
-    fields, match = item.get("fields", {}), item.get("match", {})
-    note = cell_text(fields.get("note"))
-    if match.get("level") == "non_component" or fields.get("dnp") or "DNP" in note or "非物料" in note:
-        return 2
-    if match.get("level") == "multi":
-        return 1
-    return 0
+def order_items(items: list[dict], fallback_order=None) -> list[dict]:
+    """公司规则 v2 排序：复刻旧工具 process_data 的排序键 (DNP, 空类别, 类别序号, Name)。
 
-
-def item_value(item: dict):
-    fields = item.get("fields", {})
-    return parse_bom_rc_value(cell_text(fields.get("value")), cell_text(fields.get("footprint")))[1]
-
-
-def order_items(items: list[dict], category_order: list[str] | None = None,
-                fallback_order=None) -> list[dict]:
-    """按类别顺序分组（上一版/参考表物料名称首次出现顺序，其次内置表），组内阻容值升序，
-    非数值件保持原顺序；多候选项集中；DNP/测试点最后。返回新列表并重排 row_id。"""
+    - DNP 整体排到最后；测试点/孔位等非物料（level=non_component）与空类别项排在其前，
+      形成"正常元件 → 非物料/空类别 → DNP"的尾部结构（对应本地参考文件末尾几行）；
+    - 类别取 BOM 自己的 Secondary Category 原文（括号内补充信息如 "(MOSFET)" 也要参与关键词匹配，
+      与旧工具 JLCBOMConverter._component_order 一致），未识别类别归 11；
+    - 同类别内按元件值/型号 Name 文本升序；稳定排序保留同键项的原始行顺序；
+    - 多候选组随所属元件整体移动，候选内部顺序由渲染阶段决定。
+    返回新列表并按最终顺序重排 row_id（主表序号 = row_id + 2，Excel校对提示据此回填）。
+    """
     from .grouping import component_order  # 延迟导入避免循环
 
-    order = {c: i for i, c in enumerate(category_order or [])}
-    unknown = len(order)
-    for idx, item in enumerate(items):
-        item["_src"] = idx
-        name = cell_text(item.get("match", {}).get("candidates") and
-                         item["match"]["candidates"][item["match"].get("selected", 0)]["name"]
-                         or item.get("fields", {}).get("category"))
-        if name and name not in order:
-            order[name] = unknown
-            unknown += 1
-
     def key(item: dict):
-        match = item.get("match", {})
-        cands = match.get("candidates") or []
-        name = cell_text(cands[match.get("selected", 0)]["name"] if cands else "") \
-            or cell_text(item.get("fields", {}).get("category"))
-        if name in order:
-            cat = order[name]
-        else:
-            cat = unknown + component_order(name, fallback_order)
-        value = item_value(item)
-        return (item_tier(item), cat, 0 if value is not None else 1, value if value is not None else 0,
-                item["_src"])
+        fields, match = item.get("fields", {}), item.get("match", {})
+        category = cell_text(fields.get("category_raw") or fields.get("category"))
+        dnp = bool(fields.get("dnp"))
+        tail = category == "" or match.get("level") == "non_component"
+        name = cell_text(fields.get("value"))
+        # 旧工具走 pandas sort_values：Name 为空（NaN）排在有值之后，这里保持同样语义。
+        return (dnp, tail, component_order(category, fallback_order), (1, "") if name == "" else (0, name))
 
     ordered = sorted(items, key=key)
     for i, item in enumerate(ordered):

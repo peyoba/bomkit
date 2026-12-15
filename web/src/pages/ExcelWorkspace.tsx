@@ -20,11 +20,11 @@ export function ExcelWorkspace({onActivityChange}: {onActivityChange?: (busy: bo
   const {
     bom, material, previous, reference, bomFile, materialFile, previousFile, referenceFile,
     bomReading, materialReading, previousReading, referenceReading, platform,
-    excelMeta: meta, excelFilename: filename, excelTrace: trace,
+    excelMeta: meta, excelFilename: filename, excelTrace: trace, excelRawModel: rawModel,
     setBom, setMaterial, setPrevious, setReference,
     setBomFile, setMaterialFile, setPreviousFile, setReferenceFile,
     setBomReading, setMaterialReading, setPreviousReading, setReferenceReading, setPlatform,
-    setExcelMeta, setExcelFilename, setExcelTrace,
+    setExcelMeta, setExcelFilename, setExcelTrace, setExcelRawModel,
   } = useSessionStore();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExcelResult | null>(null);
@@ -50,7 +50,7 @@ export function ExcelWorkspace({onActivityChange}: {onActivityChange?: (busy: bo
         previous_rows: previous?.rows ?? null,
         reference_rows: reference ? [reference.rows] : [],
         sort_mode: "auto",
-        platform, meta, include_trace: trace});
+        platform, meta, include_trace: trace, include_raw_model: rawModel});
       const bytes = new Uint8Array(converted.data);
       const url = URL.createObjectURL(new Blob([bytes], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
       const requested = filename.trim() || bom.file_name.replace(/\.[^.]+$/, "") + "_converted.xlsx";
@@ -107,7 +107,7 @@ export function ExcelWorkspace({onActivityChange}: {onActivityChange?: (busy: bo
                 </div>
                 {format && <p className="e-detected" role="status"><span className="e-mark">OK</span>识别为 {format.name}，表头第 {format.header_row_index + 1} 行</p>}
                 {bom && !format && <p className="e-file-help is-error" role="alert">未识别到已支持格式，请检查所选平台或工作表。</p>}
-                <p className="e-block-note">保留原有分组合并、排序与多候选展开。物料表支持金蝶完整与旧简易格式；给了上一版 BOM 或物料参考表时，按公司规则输出（继承编码、按类别排序、备注标匹配方式、末尾列原始型号）。</p>
+                <p className="e-block-note">保留原有分组合并、排序与多候选展开。物料表支持金蝶完整与旧简易格式；给了上一版 BOM 或物料参考表时，按公司规则输出（继承编码、按类别排序、候选原地展开，过程日志写在"Excel校对提示"页）。</p>
               </div>
             </section>
 
@@ -134,10 +134,17 @@ export function ExcelWorkspace({onActivityChange}: {onActivityChange?: (busy: bo
                       {!/\.xlsx$/i.test(filename.trim()) && <span className="e-filename-suffix" aria-hidden="true">.xlsx</span>}
                     </div>
                   </div>
-                  <label className="e-checkbox-line"><input type="checkbox" data-testid="excel-trace" checked={trace} disabled={busy}
-                    onChange={e => {setExcelTrace(e.target.checked); setResult(null);}} />
-                    <span>附原始输入与校对提示</span><span className="e-optional">可选</span>
-                  </label>
+                  <div className="e-checkbox-col">
+                    <label className="e-checkbox-line"><input type="checkbox" data-testid="excel-trace" checked={trace} disabled={busy}
+                      onChange={e => {setExcelTrace(e.target.checked); setResult(null);}} />
+                      <span>附原始输入与校对提示</span><span className="e-optional">可选</span>
+                    </label>
+                    <label className="e-checkbox-line" title="默认 12 列对齐本地模板，勾选后追加原始BOM型号核对列">
+                      <input type="checkbox" data-testid="excel-raw-model" checked={rawModel} disabled={busy}
+                        onChange={e => {setExcelRawModel(e.target.checked); setResult(null);}} />
+                      <span>包含"原始BOM型号"列</span><span className="e-optional">可选</span>
+                    </label>
+                  </div>
                 </div>
                 <div className="e-action-row">
                   <div><p className="e-action-title">在 Excel 中完成校对</p><p id="excel-action-hint" className="e-action-detail" role="status">{actionHint}</p></div>
