@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "../../App";
 
 vi.mock("../../pages/ExcelWorkspace", () => ({ExcelWorkspace: ({onActivityChange}: {onActivityChange: (busy: boolean) => void}) =>
@@ -8,8 +8,8 @@ vi.mock("../../pages/ReviewWorkspace", () => ({ReviewWorkspace: () => <main id="
 
 afterEach(() => {cleanup(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/");});
 
-describe("两个独立工具的导航", () => {
-  it("首页有两个入口，电阻计算区不显示 BOM 子导航", async () => {
+describe("独立工具的导航", () => {
+  it("首页有五个入口，独立工具区不显示 BOM 子导航", async () => {
     render(<App />);
     expect(screen.getByRole("button", {name: "开始转换"})).not.toBeNull();
     expect(screen.getByRole("heading", {name: "硬件工程师的日常工具", level: 1})).not.toBeNull();
@@ -93,5 +93,43 @@ describe("两个独立工具的导航", () => {
     act(() => window.history.forward());
     await screen.findByRole("heading", {name: "测试 BOM 工作台"});
     expect(window.location.hash).toBe("#bom/excel");
+  });
+  it("顶栏平铺五个入口，新工具可直达并显示各自标题", async () => {
+    render(<App />);
+    for (const name of ["BOM 工具", "电阻计算器", "走线计算器", "尺寸转换", "NTC 核查"]) {
+      expect(screen.getByRole("button", {name})).not.toBeNull();
+    }
+    for (const name of ["打开走线计算器", "打开尺寸转换器", "打开 NTC 核查表"]) {
+      expect(screen.getByRole("button", {name})).not.toBeNull();
+    }
+    fireEvent.click(screen.getByRole("button", {name: "走线计算器"}));
+    await screen.findByRole("heading", {name: "PCB 走线线宽与电流计算器", level: 1});
+    expect(window.location.hash).toBe("#trace-width");
+    expect(document.title).toBe("Aistone 工具箱 · PCB 走线线宽与电流计算器");
+    expect(screen.queryByRole("navigation", {name: "BOM 功能"})).toBeNull();
+    fireEvent.click(screen.getByRole("button", {name: "尺寸转换"}));
+    await screen.findByRole("heading", {name: "英制与公制尺寸转换器", level: 1});
+    expect(window.location.hash).toBe("#unit");
+    expect(document.title).toBe("Aistone 工具箱 · 英制与公制尺寸转换器");
+    fireEvent.click(screen.getByRole("button", {name: "NTC 核查"}));
+    await screen.findByRole("heading", {name: "NTC 电阻值与温度核查表", level: 1});
+    expect(window.location.hash).toBe("#ntc");
+    expect(document.title).toBe("Aistone 工具箱 · NTC 电阻值与温度核查表");
+  });
+  it("新工具切换时保留草稿，始终只有一个 main-content", async () => {
+    window.history.replaceState(null, "", "/#unit");
+    render(<App />);
+    const value = await screen.findByLabelText("输入数值");
+    fireEvent.change(value, {target: {value: "25.4"}});
+    fireEvent.change(screen.getByLabelText("输入单位"), {target: {value: "mm"}});
+    fireEvent.click(screen.getByRole("button", {name: "NTC 核查"}));
+    await screen.findByRole("heading", {name: "NTC 电阻值与温度核查表", level: 1});
+    expect(document.querySelectorAll("#main-content")).toHaveLength(1);
+    expect(screen.getByLabelText("输入数值").closest("[hidden]")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", {name: "尺寸转换"}));
+    await screen.findByRole("heading", {name: "英制与公制尺寸转换器", level: 1});
+    expect((screen.getByLabelText("输入数值") as HTMLInputElement).value).toBe("25.4");
+    expect(within(screen.getByRole("region", {name: "长度双向换算"})).getByRole("table").textContent).toContain("1 in");
+    expect(document.querySelectorAll("#main-content")).toHaveLength(1);
   });
 });

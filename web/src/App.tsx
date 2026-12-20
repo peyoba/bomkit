@@ -3,11 +3,14 @@ import { ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { Home } from "./pages/Home";
 import { AppHeader } from "./components/AppHeader";
-import { routeFromHash, routeURL, type AppRoute } from "./lib/navigation";
+import { isToolRoute, routeFromHash, routeURL, type AppRoute, type ToolRoute } from "./lib/navigation";
 
 const ExcelWorkspace = lazy(() => import("./pages/ExcelWorkspace").then(module => ({default: module.ExcelWorkspace})));
 const ReviewWorkspace = lazy(() => import("./pages/ReviewWorkspace").then(module => ({default: module.ReviewWorkspace})));
 const ResistanceWorkspace = lazy(() => import("./pages/ResistanceWorkspace").then(module => ({default: module.ResistanceWorkspace})));
+const TraceWorkspace = lazy(() => import("./pages/TraceWorkspace").then(module => ({default: module.TraceWorkspace})));
+const UnitWorkspace = lazy(() => import("./pages/UnitWorkspace").then(module => ({default: module.UnitWorkspace})));
+const NtcWorkspace = lazy(() => import("./pages/NtcWorkspace").then(module => ({default: module.NtcWorkspace})));
 
 const historyKey = "__bomkitRouteIndex";
 function currentHistoryIndex(): number | null {
@@ -33,7 +36,10 @@ const theme = {
 
 function App() {
   const [route, setRoute] = useState<AppRoute>(() => routeFromHash(window.location.hash));
-  const [resistanceVisited, setResistanceVisited] = useState(() => routeFromHash(window.location.hash) === "resistance");
+  const [visitedTools, setVisitedTools] = useState<ReadonlySet<ToolRoute>>(() => {
+    const initial = routeFromHash(window.location.hash);
+    return new Set<ToolRoute>(isToolRoute(initial) ? [initial] : []);
+  });
   const [excelBusy, setExcelBusy] = useState(false);
   const historyIndex = useRef(currentHistoryIndex() ?? 0);
   const restoringHistory = useRef(false);
@@ -46,7 +52,7 @@ function App() {
     if (excelBusy || next === route) return;
     historyIndex.current += 1;
     window.history.pushState(indexedState(historyIndex.current), "", routeURL(next));
-    if (next === "resistance") setResistanceVisited(true);
+    if (isToolRoute(next)) setVisitedTools(previous => previous.has(next) ? previous : new Set(previous).add(next));
     setRoute(next);
   }
 
@@ -72,7 +78,7 @@ function App() {
       historyIndex.current = destinationIndex ?? historyIndex.current + 1;
       if (destinationIndex === null) window.history.replaceState(indexedState(historyIndex.current), "");
       const next = routeFromHash(window.location.hash);
-      if (next === "resistance") setResistanceVisited(true);
+      if (isToolRoute(next)) setVisitedTools(previous => previous.has(next) ? previous : new Set(previous).add(next));
       setRoute(next);
     };
     window.addEventListener("popstate", syncRoute);
@@ -86,6 +92,7 @@ function App() {
   useEffect(() => {
     const titles: Record<AppRoute, string> = {
       home: "硬件工程师的日常工具", excel: "BOM 转 Excel", review: "BOM 网页校对", resistance: "电阻计算器",
+      trace: "PCB 走线线宽与电流计算器", unit: "英制与公制尺寸转换器", ntc: "NTC 电阻值与温度核查表",
     };
     document.title = `Aistone 工具箱 · ${titles[route]}`;
   }, [route]);
@@ -101,11 +108,20 @@ function App() {
         }}>跳到主要内容</a>
         <AppHeader route={route} disabled={excelBusy} onNavigate={navigate} />
         <Suspense fallback={<main className="e-page e-wrap" id="main-content" aria-busy="true"><p role="status">正在打开工具…</p></main>}>
-          {route === "home" && <Home onStart={() => navigate("excel")} onResistance={() => navigate("resistance")} />}
+          {route === "home" && <Home onNavigate={navigate} />}
           {route === "excel" && <ExcelWorkspace onActivityChange={setExcelBusy} />}
           {route === "review" && <ReviewWorkspace />}
-          {(resistanceVisited || route === "resistance") && <div hidden={route !== "resistance"}>
+          {visitedTools.has("resistance") && <div hidden={route !== "resistance"}>
             <ResistanceWorkspace active={route === "resistance"} />
+          </div>}
+          {visitedTools.has("trace") && <div hidden={route !== "trace"}>
+            <TraceWorkspace active={route === "trace"} />
+          </div>}
+          {visitedTools.has("unit") && <div hidden={route !== "unit"}>
+            <UnitWorkspace active={route === "unit"} />
+          </div>}
+          {visitedTools.has("ntc") && <div hidden={route !== "ntc"}>
+            <NtcWorkspace active={route === "ntc"} />
           </div>}
         </Suspense>
       </div>

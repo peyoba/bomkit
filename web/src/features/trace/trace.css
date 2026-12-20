@@ -1,0 +1,11 @@
+/* Trace width calculator only; never overrides BOM fields, tables or global elements. */
+.tw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+.tw-grid > .e-block + .e-block { margin-top: 0; }
+.tw-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.tw-result { margin-top: var(--space-4); }
+.tw-result-name { font-weight: 600; }
+.tw-summary { font-family: var(--font-mono); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.tw-error { color: var(--color-error); padding: var(--space-3); background: var(--color-error-wash); border-left: 3px solid var(--color-error); }
+.tw-result .e-result-table td:last-child { font-weight: 600; }
+@media (max-width: 900px) { .tw-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .tw-actions .e-btn { width: 100%; } }

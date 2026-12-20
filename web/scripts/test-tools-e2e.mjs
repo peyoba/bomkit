@@ -32,7 +32,7 @@ async function layout(name,width){
   const data=await page.evaluate(()=>({
     width:document.documentElement.scrollWidth,
     outside:[...document.querySelectorAll('main *,header *')].filter(e=>{
-      if(e.closest('.rc-table-scroll'))return false;
+      if(e.closest('.rc-table-scroll, .e-result-table-scroll'))return false;
       const s=getComputedStyle(e),r=e.getBoundingClientRect();
       return s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0&&(r.left < -1||r.right > innerWidth+1);
     }).map(e=>({tag:e.tagName,cls:e.className?.baseVal ?? e.className,text:(e.innerText||'').slice(0,45)})),
@@ -98,6 +98,92 @@ try{
   assert.equal(await page.getByLabel('目标阻值',{exact:true}).inputValue(),'');assert.equal(await rows().count(),0);
   assert.equal(await page.title(),'Aistone 工具箱 · 电阻计算器');
   report.cases.push('history-skip-link-and-direct-refresh');
+
+  // ── PCB 走线线宽与电流计算器 ──
+  await page.getByRole('button',{name:'走线计算器',exact:true}).click();
+  await page.getByRole('heading',{name:'PCB 走线线宽与电流计算器',level:1}).waitFor();
+  assert.equal(new URL(page.url()).hash,'#trace-width');
+  assert.equal(await page.title(),'Aistone 工具箱 · PCB 走线线宽与电流计算器');
+  assert.equal(await page.getByRole('navigation',{name:'BOM 功能'}).count(),0);
+  const traceRows=()=>page.locator('.tw-result .e-result-table tbody tr');
+  const traceResult=page.getByRole('region',{name:'计算结果',exact:true});
+  const traceForward=page.getByRole('region',{name:'最小线宽计算',exact:true});
+  const traceReverse=page.getByRole('region',{name:'反向核算',exact:true});
+  await traceForward.getByRole('button',{name:'计算最小线宽',exact:true}).click();
+  assert.equal(await traceRows().count(),2);
+  const traceFirst=await traceRows().nth(0).locator('td').allTextContents();
+  assert.equal(traceFirst[0],'IPC-2221');assert.equal(traceFirst[1],'0.30038');
+  const traceSecond=await traceRows().nth(1).locator('td').allTextContents();
+  assert.equal(traceSecond[0],'IPC-2152 · Brooks & Adam 拟合');assert.equal(traceSecond[1],'0.27728');
+  await traceReverse.getByRole('button',{name:'反向计算',exact:true}).click();
+  assert.ok((await traceResult.getByRole('status').innerText()).includes('最大载流'));
+  await traceReverse.getByLabel('反算项目',{exact:true}).selectOption('rise');
+  await traceReverse.getByLabel('线宽',{exact:true}).fill('20');
+  await traceReverse.getByLabel('线宽单位',{exact:true}).selectOption('mil');
+  await traceReverse.getByLabel('电流',{exact:true}).fill('1.4164291025677085');
+  await traceReverse.getByRole('button',{name:'反向计算',exact:true}).click();
+  const traceRise=await traceRows().nth(1).locator('td').allTextContents();
+  assert.equal(traceRise[1],'10');
+  assert.equal(await traceResult.getByRole('alert').count(),0);
+  for(const width of [320,375,414,768,1280,1440])await layout('trace-results',width);
+  await page.screenshot({path:path.join(output,'trace-desktop.png'),fullPage:true});
+  report.cases.push('trace-width-forward-reverse-and-both-ipc-models');
+
+  // ── 英制与公制尺寸转换器 ──
+  await page.getByRole('button',{name:'尺寸转换',exact:true}).click();
+  await page.getByRole('heading',{name:'英制与公制尺寸转换器',level:1}).waitFor();
+  assert.equal(new URL(page.url()).hash,'#unit');
+  assert.equal(await page.title(),'Aistone 工具箱 · 英制与公制尺寸转换器');
+  const unitRegion=page.getByRole('region',{name:'长度双向换算',exact:true});
+  assert.ok((await unitRegion.getByRole('status').innerText()).includes('1 in = 25.4 mm'));
+  await page.getByLabel('输入单位',{exact:true}).selectOption('mm');
+  await page.getByLabel('输入数值',{exact:true}).fill('25.4');
+  assert.ok((await unitRegion.locator('table').innerText()).includes('1 in'));
+  await page.getByLabel('输入数值',{exact:true}).fill('abc');
+  await unitRegion.getByRole('alert').waitFor();
+  assert.equal(await unitRegion.locator('table').count(),0);
+  await page.getByLabel('输入数值',{exact:true}).fill('3.175');
+  const fractionRegion=page.getByRole('region',{name:'分数英寸换算',exact:true});
+  await fractionRegion.getByLabel('分子',{exact:true}).fill('1');
+  await fractionRegion.getByLabel('分母',{exact:true}).fill('8');
+  assert.ok((await fractionRegion.getByRole('status').innerText()).includes('1/8 in = 0.125 in = 3.175 mm = 125 mil'));
+  for(const width of [320,375,414,768,1280,1440])await layout('unit-converter',width);
+  await page.screenshot({path:path.join(output,'unit-desktop.png'),fullPage:true});
+  report.cases.push('unit-converter-live-fraction-and-validation');
+
+  // ── NTC 电阻值与温度核查表 ──
+  await page.getByRole('button',{name:'NTC 核查',exact:true}).click();
+  await page.getByRole('heading',{name:'NTC 电阻值与温度核查表',level:1}).waitFor();
+  assert.equal(new URL(page.url()).hash,'#ntc');
+  assert.equal(await page.title(),'Aistone 工具箱 · NTC 电阻值与温度核查表');
+  const ntcParams=page.getByRole('region',{name:'器件参数与温度范围',exact:true});
+  const ntcTableRegion=page.getByRole('region',{name:'核查表',exact:true});
+  const ntcRows=()=>page.locator('.ntc-result .e-result-table tbody tr');
+  await ntcParams.getByRole('button',{name:'生成核查表',exact:true}).click();
+  assert.equal(await ntcRows().count(),166);
+  assert.deepEqual(await ntcRows().first().locator('td').allTextContents(),['-40','401.86 kΩ','383.41 kΩ','421.15 kΩ']);
+  assert.deepEqual(await ntcRows().nth(65).locator('td').allTextContents(),['25','10 kΩ','9.9 kΩ','10.1 kΩ']);
+  assert.deepEqual(await ntcRows().last().locator('td').allTextContents(),['125','358.83 Ω','343.62 Ω','374.68 Ω']);
+  assert.ok((await ntcTableRegion.getByRole('status').innerText()).includes('共 166 行'));
+  const ntcCheck=page.getByRole('region',{name:'实测电阻核查',exact:true});
+  await ntcCheck.getByLabel('实测电阻',{exact:true}).fill('10000');
+  await ntcCheck.getByLabel('实测温度（可选）',{exact:true}).fill('25');
+  await ntcCheck.getByRole('button',{name:'核查实测电阻',exact:true}).click();
+  assert.ok((await ntcCheck.getByRole('status').innerText()).includes('判定：实测电阻在允许范围内'));
+  await ntcCheck.getByLabel('实测电阻',{exact:true}).fill('10200');
+  await ntcCheck.getByRole('button',{name:'核查实测电阻',exact:true}).click();
+  assert.ok((await ntcCheck.getByRole('status').innerText()).includes('判定：实测电阻高于允许上限'));
+  await ntcParams.getByLabel('计算模型',{exact:true}).selectOption('steinhart');
+  await ntcParams.getByRole('button',{name:'生成核查表',exact:true}).click();
+  assert.equal(await ntcRows().count(),166);
+  assert.ok((await ntcTableRegion.getByRole('status').innerText()).includes('Steinhart–Hart'));
+  for(const width of [320,375,414,768,1280,1440])await layout('ntc-check-table',width);
+  await page.screenshot({path:path.join(output,'ntc-desktop.png'),fullPage:true});
+  report.cases.push('ntc-beta-steinhart-table-and-check');
+  assert.deepEqual(report.workers,[]);
+  assert.equal(report.requests.some(p=>/pyodide|sessionStore|ExcelWorkspace|ReviewWorkspace/.test(p)),false,'Independent tools must not load BOM modules or Python');
+  report.cases.push('new-tools-load-no-bom-or-pyodide');
+  await page.getByRole('button',{name:'电阻计算器',exact:true}).click();await resistance().waitFor();
 
   await page.getByLabel('目标阻值',{exact:true}).fill('1000');await page.getByRole('button',{name:'搜索阻值',exact:true}).click();
   await page.getByRole('button',{name:'BOM 工具',exact:true}).click();await id('excel-convert').waitFor();

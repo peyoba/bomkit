@@ -2,9 +2,6 @@
 .rc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: var(--space-4); align-items: start; }
 .rc-voltage-cards, .rc-sidebar { min-width: 0; }
 .rc-equation { padding: var(--space-3); background: var(--color-paper); border: var(--rule-thin) solid var(--color-line-soft); font-size: var(--text-body); overflow-wrap: anywhere; }
-.rc-input-unit { display: flex; align-items: center; min-width: 0; }
-.rc-input-unit .e-input { border-radius: var(--radius-input) 0 0 var(--radius-input); }
-.rc-input-unit > span { display: grid; place-items: center; height: var(--control-height); min-width: 44px; padding-inline: var(--space-2); border: var(--rule-thin) solid var(--color-line); border-left: 0; background: var(--color-paper); color: var(--color-secondary); font-family: var(--font-mono); }
 .rc-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
 .rc-search { width: 100%; }
 .e-layout .rc-schematic { margin: var(--space-4) 0 0; padding: var(--space-4); text-align: center; }

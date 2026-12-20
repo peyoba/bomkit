@@ -5,24 +5,12 @@ import {
   type ResistorBranch, type VoltageResult, type ResistanceResult,
 } from "../features/resistance/calculator";
 import "../features/resistance/resistance.css";
+import { NumberField } from "../components/ToolFields";
 
 interface VoltageFields { supply: string; output: string; tolerance: string }
 type ResultSet =
   | { kind: "voltage"; title: string; summary: string; rows: VoltageResult[]; parallel: boolean }
   | { kind: "resistance"; title: string; summary: string; rows: ResistanceResult[]; parallel: false };
-
-function NumberField({id, label, unit, value, onChange}: {
-  id: string; label: string; unit: string; value: string; onChange: (value: string) => void;
-}) {
-  return <div>
-    <label className="e-field-label" htmlFor={id}>{label}</label>
-    <div className="rc-input-unit">
-      <input className="e-input" id={id} type="text" inputMode="decimal" autoComplete="off" spellCheck={false}
-        value={value} onChange={event => onChange(event.target.value)} />
-      <span aria-hidden="true">{unit}</span>
-    </div>
-  </div>;
-}
 
 function Branch({branch}: {branch: ResistorBranch}) {
   return <><span>{formatNumber(branch.a)}{branch.b ? ` ∥ ${formatNumber(branch.b)}` : ""}</span>

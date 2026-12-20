@@ -7,7 +7,7 @@
 .e-tools-intro { max-width: 780px; margin-block: var(--space-4) var(--space-8); }
 .e-tools-intro h1 { font-size: clamp(30px, 4vw, 48px); line-height: 1.2; margin-bottom: var(--space-4); }
 .e-tools-intro > p:last-child { font-size: var(--text-body); line-height: 1.8; color: var(--color-secondary); }
-.e-tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.e-tool-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--space-6); }
 .e-tool-grid > .e-block + .e-block { margin-top: 0; }
 .e-tool-card { padding: var(--space-6); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
 .e-tool-card-head { display: flex; align-items: center; gap: var(--space-3); color: var(--color-muted); font-size: var(--text-xs); }
@@ -18,5 +18,31 @@
 .e-tool-card .e-btn { margin-top: var(--space-2); }
 .e-home-example { margin-top: var(--space-6); max-width: 640px; }
 .e-home-example > summary { padding: var(--space-3) 0; }
+
+/* Shared independent-tool form unit suffix and result tables. */
+.e-input-unit { display: flex; align-items: center; min-width: 0; }
+.e-input-unit .e-input { border-radius: var(--radius-input) 0 0 var(--radius-input); }
+.e-input-unit > span { display: grid; place-items: center; height: var(--control-height); min-width: 44px; padding-inline: var(--space-2); border: var(--rule-thin) solid var(--color-line); border-left: 0; background: var(--color-paper); color: var(--color-secondary); font-family: var(--font-mono); }
+.e-result-table-scroll { max-height: 420px; overflow: auto; border: var(--rule-thin) solid var(--color-line); }
+.e-result-table { width: 100%; min-width: 540px; border-collapse: collapse; text-align: left; font-family: var(--font-mono); font-size: var(--text-sm); }
+.e-result-table caption { padding: var(--space-2) var(--space-3); text-align: left; color: var(--color-secondary); font-family: var(--font-body); }
+.e-result-table th, .e-result-table td { padding: var(--space-3); border-bottom: var(--rule-thin) solid var(--color-line-soft); vertical-align: top; text-align: left; }
+.e-result-table thead th { position: sticky; top: 0; z-index: 1; background: var(--color-paper); font-family: var(--font-body); font-weight: 500; }
+.e-result-table tbody th { font-family: var(--font-body); font-weight: 500; }
+.e-result-table small { display: block; margin-top: var(--space-1); font-size: var(--text-xs); color: var(--color-muted); }
+
+/* Five flat tool entries: let the top bar wrap before it can overflow. */
+@media (max-width: 1180px) {
+  .e-topbar-inner { flex-wrap: wrap; row-gap: 0; padding-block: var(--space-2); }
+  .e-nav { width: 100%; order: 3; margin: 0; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+}
 @media (max-width: 900px) { .e-tool-grid { gap: var(--space-4); } .e-local-note { font-size: 0; } .e-local-note .e-brand-tag { font-size: var(--text-xs); } }
-@media (max-width: 600px) { .e-tool-grid { grid-template-columns: minmax(0, 1fr); } .e-tool-card { padding: var(--space-5); } .e-tool-card .e-btn { width: 100%; } .e-subnav { gap: var(--space-4); } .e-subnav-label { margin-right: 0; } .e-nav { justify-content: flex-start; } }
+@media (max-width: 600px) {
+  .e-tool-grid { grid-template-columns: minmax(0, 1fr); }
+  .e-tool-card { padding: var(--space-5); }
+  .e-tool-card .e-btn { width: 100%; }
+  .e-subnav { gap: var(--space-4); }
+  .e-subnav-label { margin-right: 0; }
+  .e-nav { justify-content: flex-start; gap: var(--space-2) var(--space-4); }
+  .e-nav-item { min-height: 36px; padding-block: var(--space-2); }
+}

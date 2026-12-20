@@ -1,0 +1,11 @@
+/* NTC check table only; never overrides BOM fields, tables or global elements. */
+.ntc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-4); align-items: start; margin-bottom: var(--space-4); }
+.ntc-grid > .e-block + .e-block { margin-top: 0; }
+.ntc-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.ntc-summary { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.ntc-result-name { font-weight: 600; }
+.ntc-check-result p + p { margin-top: var(--space-2); }
+.ntc-error { color: var(--color-error); padding: var(--space-3); background: var(--color-error-wash); border-left: 3px solid var(--color-error); }
+.ntc-result .e-result-table td:last-child { font-weight: 600; }
+@media (max-width: 1000px) { .ntc-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .ntc-actions .e-btn { width: 100%; } }

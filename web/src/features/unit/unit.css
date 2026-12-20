@@ -1,0 +1,10 @@
+/* Unit converter only; never overrides BOM fields, tables or global elements. */
+.uc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-4); align-items: start; }
+.uc-grid > .e-block + .e-block, .uc-side > .e-block + .e-block { margin-top: 0; }
+.uc-side { display: grid; gap: var(--space-4); min-width: 0; }
+.uc-summary { font-family: var(--font-mono); font-weight: 600; overflow-wrap: anywhere; }
+.uc-fraction-summary { font-family: var(--font-mono); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.uc-error { color: var(--color-error); padding: var(--space-3); background: var(--color-error-wash); border-left: 3px solid var(--color-error); }
+.uc-reference { min-width: 0; }
+.uc-side .e-result-table td:last-child, .uc-workspace .e-result-table td:last-child { font-weight: 600; }
+@media (max-width: 900px) { .uc-grid { grid-template-columns: minmax(0, 1fr); } }
