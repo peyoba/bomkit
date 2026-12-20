@@ -1,0 +1,20 @@
+/* Wavelength / frequency converter only; never overrides BOM fields, tables or global elements. */
+.wf-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-4); align-items: start; }
+.wf-main, .wf-side { display: grid; gap: var(--space-4); min-width: 0; }
+.wf-main > .e-block + .e-block, .wf-side > .e-block + .e-block { margin-top: 0; }
+.wf-input-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 180px); gap: var(--space-3); align-items: end; max-width: 560px; }
+.wf-summary { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.wf-error { color: var(--color-error); padding: var(--space-3); background: var(--color-error-wash); border-left: 3px solid var(--color-error); }
+.wf-table { min-width: 0; }
+.wf-table tbody th { font-weight: 500; }
+.wf-table td { font-weight: 600; overflow-wrap: anywhere; }
+.wf-result .e-result-table-scroll { max-height: none; }
+.wf-reference { min-width: 0; }
+.wf-reference tbody th { font-weight: 500; }
+.wf-reference td { font-weight: 600; overflow-wrap: anywhere; }
+.wf-equation { padding: var(--space-3); background: var(--color-paper); border: var(--rule-thin) solid var(--color-line-soft); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.wf-formulas { display: grid; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-secondary); line-height: 1.65; }
+.wf-formulas li { padding-left: var(--space-3); border-left: 2px solid var(--color-line); }
+.wf-formulas strong { color: var(--color-ink); font-weight: 600; }
+@media (max-width: 900px) { .wf-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .wf-input-row { grid-template-columns: minmax(0, 1fr); max-width: none; } }

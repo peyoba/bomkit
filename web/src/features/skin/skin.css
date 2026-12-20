@@ -1,0 +1,20 @@
+/* Skin depth calculator only; never overrides BOM fields, tables or global elements. */
+.sk-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-4); align-items: start; }
+.sk-main, .sk-side { display: grid; gap: var(--space-4); min-width: 0; }
+.sk-main > .e-block + .e-block, .sk-side > .e-block + .e-block { margin-top: 0; }
+.sk-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 150px); gap: var(--space-3); align-items: end; min-width: 0; }
+.sk-single { max-width: 360px; }
+.sk-summary { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.sk-error { color: var(--color-error); padding: var(--space-3); background: var(--color-error-wash); border-left: 3px solid var(--color-error); }
+.sk-table { min-width: 0; }
+.sk-table tbody th { font-weight: 500; }
+.sk-table td { font-weight: 600; overflow-wrap: anywhere; }
+.sk-reference { min-width: 0; }
+.sk-reference tbody th { font-weight: 500; }
+.sk-reference td { font-weight: 600; overflow-wrap: anywhere; }
+.sk-equation { padding: var(--space-3); background: var(--color-paper); border: var(--rule-thin) solid var(--color-line-soft); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.sk-formulas { display: grid; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-secondary); line-height: 1.65; }
+.sk-formulas li { padding-left: var(--space-3); border-left: 2px solid var(--color-line); }
+.sk-formulas strong { color: var(--color-ink); font-weight: 600; }
+@media (max-width: 900px) { .sk-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .sk-pair { grid-template-columns: minmax(0, 1fr); } }

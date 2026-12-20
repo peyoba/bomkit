@@ -11,6 +11,15 @@ const ResistanceWorkspace = lazy(() => import("./pages/ResistanceWorkspace").the
 const TraceWorkspace = lazy(() => import("./pages/TraceWorkspace").then(module => ({default: module.TraceWorkspace})));
 const UnitWorkspace = lazy(() => import("./pages/UnitWorkspace").then(module => ({default: module.UnitWorkspace})));
 const NtcWorkspace = lazy(() => import("./pages/NtcWorkspace").then(module => ({default: module.NtcWorkspace})));
+const RcFilterWorkspace = lazy(() => import("./pages/RcFilterWorkspace").then(module => ({default: module.RcFilterWorkspace})));
+const PowerWorkspace = lazy(() => import("./pages/PowerWorkspace").then(module => ({default: module.PowerWorkspace})));
+const TimeConstantWorkspace = lazy(() => import("./pages/TimeConstantWorkspace").then(module => ({default: module.TimeConstantWorkspace})));
+const WaveWorkspace = lazy(() => import("./pages/WaveWorkspace").then(module => ({default: module.WaveWorkspace})));
+const ViaWorkspace = lazy(() => import("./pages/ViaWorkspace").then(module => ({default: module.ViaWorkspace})));
+const VoltageWorkspace = lazy(() => import("./pages/VoltageWorkspace").then(module => ({default: module.VoltageWorkspace})));
+const DataSizeWorkspace = lazy(() => import("./pages/DataSizeWorkspace").then(module => ({default: module.DataSizeWorkspace})));
+const SkinDepthWorkspace = lazy(() => import("./pages/SkinDepthWorkspace").then(module => ({default: module.SkinDepthWorkspace})));
+const TrigWorkspace = lazy(() => import("./pages/TrigWorkspace").then(module => ({default: module.TrigWorkspace})));
 
 const historyKey = "__bomkitRouteIndex";
 function currentHistoryIndex(): number | null {
@@ -93,6 +102,10 @@ function App() {
     const titles: Record<AppRoute, string> = {
       home: "硬件工程师的日常工具", excel: "BOM 转 Excel", review: "BOM 网页校对", resistance: "电阻计算器",
       trace: "PCB 走线线宽与电流计算器", unit: "英制与公制尺寸转换器", ntc: "NTC 电阻值与温度核查表",
+      rcfilter: "RC 滤波器计算器", power: "W、dBW 与 dBm 转换计算器", timeconstant: "电容时间常数计算器",
+      wave: "波长与频率换算器",
+      via: "PCB 过孔载流计算器", voltage: "V、dBV 与 dBuV 转换计算器", datasize: "KB 与 GB 换算器",
+      skin: "趋肤深度计算器", trig: "三角函数计算器",
     };
     document.title = `Aistone 工具箱 · ${titles[route]}`;
   }, [route]);
@@ -122,6 +135,33 @@ function App() {
           </div>}
           {visitedTools.has("ntc") && <div hidden={route !== "ntc"}>
             <NtcWorkspace active={route === "ntc"} />
+          </div>}
+          {visitedTools.has("rcfilter") && <div hidden={route !== "rcfilter"}>
+            <RcFilterWorkspace active={route === "rcfilter"} />
+          </div>}
+          {visitedTools.has("power") && <div hidden={route !== "power"}>
+            <PowerWorkspace active={route === "power"} />
+          </div>}
+          {visitedTools.has("timeconstant") && <div hidden={route !== "timeconstant"}>
+            <TimeConstantWorkspace active={route === "timeconstant"} />
+          </div>}
+          {visitedTools.has("wave") && <div hidden={route !== "wave"}>
+            <WaveWorkspace active={route === "wave"} />
+          </div>}
+          {visitedTools.has("via") && <div hidden={route !== "via"}>
+            <ViaWorkspace active={route === "via"} />
+          </div>}
+          {visitedTools.has("voltage") && <div hidden={route !== "voltage"}>
+            <VoltageWorkspace active={route === "voltage"} />
+          </div>}
+          {visitedTools.has("datasize") && <div hidden={route !== "datasize"}>
+            <DataSizeWorkspace active={route === "datasize"} />
+          </div>}
+          {visitedTools.has("skin") && <div hidden={route !== "skin"}>
+            <SkinDepthWorkspace active={route === "skin"} />
+          </div>}
+          {visitedTools.has("trig") && <div hidden={route !== "trig"}>
+            <TrigWorkspace active={route === "trig"} />
           </div>}
         </Suspense>
       </div>

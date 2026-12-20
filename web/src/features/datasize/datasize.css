@@ -1,0 +1,19 @@
+/* Data size converter only; never overrides BOM fields, tables or global elements. */
+.ds-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-4); align-items: start; }
+.ds-grid > .e-block + .e-block, .ds-side > .e-block + .e-block { margin-top: 0; }
+.ds-side { display: grid; gap: var(--space-4); min-width: 0; }
+.ds-input-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 200px); gap: var(--space-3); align-items: end; max-width: 560px; }
+.ds-summary { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.ds-error { color: var(--color-error); padding: var(--space-3); background: var(--color-error-wash); border-left: 3px solid var(--color-error); }
+.ds-table { min-width: 0; }
+.ds-table tbody th { font-weight: 500; }
+.ds-table td { font-weight: 600; overflow-wrap: anywhere; }
+.ds-reference { min-width: 0; }
+.ds-reference tbody th { font-weight: 500; }
+.ds-reference td { font-weight: 600; overflow-wrap: anywhere; }
+.ds-equation { padding: var(--space-3); background: var(--color-paper); border: var(--rule-thin) solid var(--color-line-soft); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.ds-formulas { display: grid; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-secondary); line-height: 1.65; }
+.ds-formulas li { padding-left: var(--space-3); border-left: 2px solid var(--color-line); }
+.ds-formulas strong { color: var(--color-ink); font-weight: 600; }
+@media (max-width: 900px) { .ds-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .ds-input-row { grid-template-columns: minmax(0, 1fr); max-width: none; } }

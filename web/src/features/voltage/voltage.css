@@ -1,0 +1,19 @@
+/* Voltage converter only; never overrides BOM fields, tables or global elements. */
+.vd-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-4); align-items: start; }
+.vd-grid > .e-block + .e-block, .vd-side > .e-block + .e-block { margin-top: 0; }
+.vd-side { display: grid; gap: var(--space-4); min-width: 0; }
+.vd-input-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 190px); gap: var(--space-3); align-items: end; max-width: 560px; }
+.vd-summary { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.vd-error { color: var(--color-error); padding: var(--space-3); background: var(--color-error-wash); border-left: 3px solid var(--color-error); }
+.vd-table { min-width: 0; }
+.vd-table tbody th { font-weight: 500; }
+.vd-table td { font-weight: 600; overflow-wrap: anywhere; }
+.vd-reference { min-width: 0; }
+.vd-reference tbody th { font-weight: 500; }
+.vd-reference td { font-weight: 600; overflow-wrap: anywhere; }
+.vd-equation { padding: var(--space-3); background: var(--color-paper); border: var(--rule-thin) solid var(--color-line-soft); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.vd-formulas { display: grid; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-secondary); line-height: 1.65; }
+.vd-formulas li { padding-left: var(--space-3); border-left: 2px solid var(--color-line); }
+.vd-formulas strong { color: var(--color-ink); font-weight: 600; }
+@media (max-width: 900px) { .vd-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .vd-input-row { grid-template-columns: minmax(0, 1fr); max-width: none; } }

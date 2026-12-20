@@ -1,0 +1,20 @@
+/* Capacitor time constant calculator only; never overrides BOM fields, tables or global elements. */
+.tc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-4); align-items: start; }
+.tc-main, .tc-side { display: grid; gap: var(--space-4); min-width: 0; }
+.tc-main > .e-block + .e-block, .tc-side > .e-block + .e-block { margin-top: 0; }
+.tc-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, 130px); gap: var(--space-3); align-items: end; min-width: 0; }
+.tc-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.tc-summary { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.tc-error { color: var(--color-error); padding: var(--space-3); background: var(--color-error-wash); border-left: 3px solid var(--color-error); }
+.tc-table { min-width: 0; }
+.tc-table tbody th { font-weight: 500; }
+.tc-table td { font-weight: 600; overflow-wrap: anywhere; }
+.tc-reference { min-width: 0; }
+.tc-reference tbody th { font-weight: 500; }
+.tc-reference td { font-weight: 600; overflow-wrap: anywhere; }
+.tc-equation { padding: var(--space-3); background: var(--color-paper); border: var(--rule-thin) solid var(--color-line-soft); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.tc-formulas { display: grid; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-secondary); line-height: 1.65; }
+.tc-formulas li { padding-left: var(--space-3); border-left: 2px solid var(--color-line); }
+.tc-formulas strong { color: var(--color-ink); font-weight: 600; }
+@media (max-width: 900px) { .tc-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .tc-actions .e-btn { width: 100%; } }

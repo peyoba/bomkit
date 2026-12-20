@@ -7,6 +7,15 @@ const TOP_TABS: readonly {route: AppRoute; label: string}[] = [
   {route: "trace", label: "走线计算器"},
   {route: "unit", label: "尺寸转换"},
   {route: "ntc", label: "NTC 核查"},
+  {route: "rcfilter", label: "RC 滤波"},
+  {route: "power", label: "功率换算"},
+  {route: "timeconstant", label: "时间常数"},
+  {route: "wave", label: "波长换算"},
+  {route: "via", label: "过孔载流"},
+  {route: "voltage", label: "电压 dB"},
+  {route: "datasize", label: "数据大小"},
+  {route: "skin", label: "趋肤深度"},
+  {route: "trig", label: "三角函数"},
 ];
 
 export function AppHeader({route, onNavigate, disabled = false}: {

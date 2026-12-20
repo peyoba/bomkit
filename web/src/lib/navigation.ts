@@ -1,8 +1,8 @@
-export type AppRoute = "home" | "excel" | "review" | "resistance" | "trace" | "unit" | "ntc";
-export type ToolRoute = "resistance" | "trace" | "unit" | "ntc";
+export type AppRoute = "home" | "excel" | "review" | "resistance" | "trace" | "unit" | "ntc" | "rcfilter" | "power" | "timeconstant" | "wave" | "via" | "voltage" | "datasize" | "skin" | "trig";
+export type ToolRoute = "resistance" | "trace" | "unit" | "ntc" | "rcfilter" | "power" | "timeconstant" | "wave" | "via" | "voltage" | "datasize" | "skin" | "trig";
 
 /** 独立工具：切换时隐藏实例、保留草稿，且不占用 BOM 的会话与 Worker。 */
-export const TOOL_ROUTES: readonly ToolRoute[] = ["resistance", "trace", "unit", "ntc"];
+export const TOOL_ROUTES: readonly ToolRoute[] = ["resistance", "trace", "unit", "ntc", "rcfilter", "power", "timeconstant", "wave", "via", "voltage", "datasize", "skin", "trig"];
 
 const hashes: Record<AppRoute, string> = {
   home: "",
@@ -12,6 +12,15 @@ const hashes: Record<AppRoute, string> = {
   trace: "#trace-width",
   unit: "#unit",
   ntc: "#ntc",
+  rcfilter: "#rc-filter",
+  power: "#power",
+  timeconstant: "#time-constant",
+  wave: "#wavelength",
+  via: "#via-current",
+  voltage: "#voltage-db",
+  datasize: "#data-size",
+  skin: "#skin-depth",
+  trig: "#trig",
 };
 
 /** Hash URLs work on Vercel, Cloudflare and static hosting without server rewrites. */

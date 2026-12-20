@@ -1,0 +1,19 @@
+/* Trig calculator only; never overrides BOM fields, tables or global elements. */
+.tg-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-4); align-items: start; }
+.tg-main, .tg-side { display: grid; gap: var(--space-4); min-width: 0; }
+.tg-main > .e-block + .e-block, .tg-side > .e-block + .e-block { margin-top: 0; }
+.tg-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 150px); gap: var(--space-3); align-items: end; min-width: 0; }
+.tg-summary { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.tg-error { color: var(--color-error); padding: var(--space-3); background: var(--color-error-wash); border-left: 3px solid var(--color-error); }
+.tg-table { min-width: 0; }
+.tg-table tbody th { font-weight: 500; }
+.tg-table td { font-weight: 600; overflow-wrap: anywhere; }
+.tg-reference { min-width: 0; }
+.tg-reference tbody th { font-weight: 500; }
+.tg-reference td { font-weight: 600; overflow-wrap: anywhere; }
+.tg-equation { padding: var(--space-3); background: var(--color-paper); border: var(--rule-thin) solid var(--color-line-soft); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.tg-formulas { display: grid; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-secondary); line-height: 1.65; }
+.tg-formulas li { padding-left: var(--space-3); border-left: 2px solid var(--color-line); }
+.tg-formulas strong { color: var(--color-ink); font-weight: 600; }
+@media (max-width: 900px) { .tg-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .tg-pair { grid-template-columns: minmax(0, 1fr); } }

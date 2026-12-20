@@ -14,9 +14,18 @@ describe("独立功能区地址", () => {
     expect(routeFromHash("#trace-width")).toBe("trace");
     expect(routeFromHash("#unit")).toBe("unit");
     expect(routeFromHash("#ntc")).toBe("ntc");
+    expect(routeFromHash("#rc-filter")).toBe("rcfilter");
+    expect(routeFromHash("#power")).toBe("power");
+    expect(routeFromHash("#time-constant")).toBe("timeconstant");
+    expect(routeFromHash("#wavelength")).toBe("wave");
+    expect(routeFromHash("#via-current")).toBe("via");
+    expect(routeFromHash("#voltage-db")).toBe("voltage");
+    expect(routeFromHash("#data-size")).toBe("datasize");
+    expect(routeFromHash("#skin-depth")).toBe("skin");
+    expect(routeFromHash("#trig")).toBe("trig");
   });
   it("识别独立工具路由", () => {
-    for (const route of ["resistance", "trace", "unit", "ntc"] as const) {
+    for (const route of ["resistance", "trace", "unit", "ntc", "rcfilter", "power", "timeconstant", "wave", "via", "voltage", "datasize", "skin", "trig"] as const) {
       expect(isToolRoute(route)).toBe(true);
     }
     for (const route of ["home", "excel", "review"] as const) {
@@ -30,5 +39,14 @@ describe("独立功能区地址", () => {
     expect(routeURL("trace")).toBe("/tools/?worker=mock#trace-width");
     expect(routeURL("unit")).toBe("/tools/?worker=mock#unit");
     expect(routeURL("ntc")).toBe("/tools/?worker=mock#ntc");
+    expect(routeURL("rcfilter")).toBe("/tools/?worker=mock#rc-filter");
+    expect(routeURL("power")).toBe("/tools/?worker=mock#power");
+    expect(routeURL("timeconstant")).toBe("/tools/?worker=mock#time-constant");
+    expect(routeURL("wave")).toBe("/tools/?worker=mock#wavelength");
+    expect(routeURL("via")).toBe("/tools/?worker=mock#via-current");
+    expect(routeURL("voltage")).toBe("/tools/?worker=mock#voltage-db");
+    expect(routeURL("datasize")).toBe("/tools/?worker=mock#data-size");
+    expect(routeURL("skin")).toBe("/tools/?worker=mock#skin-depth");
+    expect(routeURL("trig")).toBe("/tools/?worker=mock#trig");
   });
 });

@@ -31,11 +31,9 @@
 .e-result-table tbody th { font-family: var(--font-body); font-weight: 500; }
 .e-result-table small { display: block; margin-top: var(--space-1); font-size: var(--text-xs); color: var(--color-muted); }
 
-/* Five flat tool entries: let the top bar wrap before it can overflow. */
-@media (max-width: 1180px) {
-  .e-topbar-inner { flex-wrap: wrap; row-gap: 0; padding-block: var(--space-2); }
-  .e-nav { width: 100%; order: 3; margin: 0; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
-}
+/* Flat tool entries: keep the nav on its own wrapping row so many tools never overflow. */
+.e-topbar-inner { flex-wrap: wrap; row-gap: 0; padding-block: var(--space-2); }
+.e-nav { width: 100%; order: 3; margin: 0; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
 @media (max-width: 900px) { .e-tool-grid { gap: var(--space-4); } .e-local-note { font-size: 0; } .e-local-note .e-brand-tag { font-size: var(--text-xs); } }
 @media (max-width: 600px) {
   .e-tool-grid { grid-template-columns: minmax(0, 1fr); }

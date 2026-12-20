@@ -1,0 +1,18 @@
+/* RC filter calculator only; never overrides BOM fields, tables or global elements. */
+.rcf-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-4); align-items: start; margin-bottom: var(--space-4); }
+.rcf-grid > .e-block + .e-block { margin-top: 0; }
+.rcf-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(86px, 104px); gap: var(--space-3); align-items: end; min-width: 0; }
+.rcf-signal { max-width: 420px; }
+.rcf-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.rcf-equation { padding: var(--space-3); background: var(--color-paper); border: var(--rule-thin) solid var(--color-line-soft); font-size: var(--text-body); overflow-wrap: anywhere; }
+.rcf-formulas { display: grid; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-secondary); line-height: 1.65; }
+.rcf-formulas li { padding-left: var(--space-3); border-left: 2px solid var(--color-line); }
+.rcf-formulas strong { color: var(--color-ink); font-weight: 600; }
+.rcf-summary { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.rcf-error { color: var(--color-error); padding: var(--space-3); background: var(--color-error-wash); border-left: 3px solid var(--color-error); }
+.rcf-table { min-width: 0; }
+.rcf-table tbody th { font-weight: 500; }
+.rcf-table td { font-weight: 600; overflow-wrap: anywhere; }
+.rcf-result { margin-top: 0; }
+@media (max-width: 1000px) { .rcf-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .rcf-actions .e-btn { width: 100%; } }

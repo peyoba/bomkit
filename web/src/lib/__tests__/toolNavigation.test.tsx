@@ -9,7 +9,7 @@ vi.mock("../../pages/ReviewWorkspace", () => ({ReviewWorkspace: () => <main id="
 afterEach(() => {cleanup(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/");});
 
 describe("独立工具的导航", () => {
-  it("首页有五个入口，独立工具区不显示 BOM 子导航", async () => {
+  it("首页有十四个入口，独立工具区不显示 BOM 子导航", async () => {
     render(<App />);
     expect(screen.getByRole("button", {name: "开始转换"})).not.toBeNull();
     expect(screen.getByRole("heading", {name: "硬件工程师的日常工具", level: 1})).not.toBeNull();
@@ -94,12 +94,12 @@ describe("独立工具的导航", () => {
     await screen.findByRole("heading", {name: "测试 BOM 工作台"});
     expect(window.location.hash).toBe("#bom/excel");
   });
-  it("顶栏平铺五个入口，新工具可直达并显示各自标题", async () => {
+  it("顶栏平铺十四个入口，新工具可直达并显示各自标题", async () => {
     render(<App />);
-    for (const name of ["BOM 工具", "电阻计算器", "走线计算器", "尺寸转换", "NTC 核查"]) {
+    for (const name of ["BOM 工具", "电阻计算器", "走线计算器", "尺寸转换", "NTC 核查", "RC 滤波", "功率换算", "时间常数", "波长换算", "过孔载流", "电压 dB", "数据大小", "趋肤深度", "三角函数"]) {
       expect(screen.getByRole("button", {name})).not.toBeNull();
     }
-    for (const name of ["打开走线计算器", "打开尺寸转换器", "打开 NTC 核查表"]) {
+    for (const name of ["打开走线计算器", "打开尺寸转换器", "打开 NTC 核查表", "打开 RC 滤波器计算器", "打开功率换算器", "打开时间常数计算器", "打开波长与频率换算器", "打开过孔载流计算器", "打开电压 dB 换算器", "打开数据容量换算器", "打开趋肤深度计算器", "打开三角函数计算器"]) {
       expect(screen.getByRole("button", {name})).not.toBeNull();
     }
     fireEvent.click(screen.getByRole("button", {name: "走线计算器"}));
@@ -115,7 +115,43 @@ describe("独立工具的导航", () => {
     await screen.findByRole("heading", {name: "NTC 电阻值与温度核查表", level: 1});
     expect(window.location.hash).toBe("#ntc");
     expect(document.title).toBe("Aistone 工具箱 · NTC 电阻值与温度核查表");
-  });
+    fireEvent.click(screen.getByRole("button", {name: "RC 滤波"}));
+    await screen.findByRole("heading", {name: "RC 滤波器计算器", level: 1});
+    expect(window.location.hash).toBe("#rc-filter");
+    expect(document.title).toBe("Aistone 工具箱 · RC 滤波器计算器");
+    fireEvent.click(screen.getByRole("button", {name: "功率换算"}));
+    await screen.findByRole("heading", {name: "W、dBW 与 dBm 转换计算器", level: 1});
+    expect(window.location.hash).toBe("#power");
+    expect(document.title).toBe("Aistone 工具箱 · W、dBW 与 dBm 转换计算器");
+    fireEvent.click(screen.getByRole("button", {name: "时间常数"}));
+    await screen.findByRole("heading", {name: "电容时间常数计算器", level: 1});
+    expect(window.location.hash).toBe("#time-constant");
+    expect(document.title).toBe("Aistone 工具箱 · 电容时间常数计算器");
+    fireEvent.click(screen.getByRole("button", {name: "波长换算"}));
+    await screen.findByRole("heading", {name: "波长与频率换算器", level: 1});
+    expect(window.location.hash).toBe("#wavelength");
+    expect(document.title).toBe("Aistone 工具箱 · 波长与频率换算器");
+    fireEvent.click(screen.getByRole("button", {name: "过孔载流"}));
+    await screen.findByRole("heading", {name: "PCB 过孔载流计算器", level: 1});
+    expect(window.location.hash).toBe("#via-current");
+    expect(document.title).toBe("Aistone 工具箱 · PCB 过孔载流计算器");
+    fireEvent.click(screen.getByRole("button", {name: "电压 dB"}));
+    await screen.findByRole("heading", {name: "V、dBV 与 dBuV 转换计算器", level: 1});
+    expect(window.location.hash).toBe("#voltage-db");
+    expect(document.title).toBe("Aistone 工具箱 · V、dBV 与 dBuV 转换计算器");
+    fireEvent.click(screen.getByRole("button", {name: "数据大小"}));
+    await screen.findByRole("heading", {name: "KB 与 GB 换算器", level: 1});
+    expect(window.location.hash).toBe("#data-size");
+    expect(document.title).toBe("Aistone 工具箱 · KB 与 GB 换算器");
+    fireEvent.click(screen.getByRole("button", {name: "趋肤深度"}));
+    await screen.findByRole("heading", {name: "趋肤深度计算器", level: 1});
+    expect(window.location.hash).toBe("#skin-depth");
+    expect(document.title).toBe("Aistone 工具箱 · 趋肤深度计算器");
+    fireEvent.click(screen.getByRole("button", {name: "三角函数"}));
+    await screen.findByRole("heading", {name: "三角函数计算器", level: 1});
+    expect(window.location.hash).toBe("#trig");
+    expect(document.title).toBe("Aistone 工具箱 · 三角函数计算器");
+  }, 20000);
   it("新工具切换时保留草稿，始终只有一个 main-content", async () => {
     window.history.replaceState(null, "", "/#unit");
     render(<App />);
