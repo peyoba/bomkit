@@ -1,5 +1,9 @@
 /* Unit converter only; never overrides BOM fields, tables or global elements. */
 .uc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-4); align-items: start; }
+.uc-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--space-3); align-items: end; }
+.uc-pair-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(132px, 160px); gap: var(--space-3); align-items: end; min-width: 0; }
+.uc-swap { white-space: nowrap; }
+@media (max-width: 760px) { .uc-pair { grid-template-columns: minmax(0, 1fr); } .uc-swap { justify-self: start; } }
 .uc-grid > .e-block + .e-block, .uc-side > .e-block + .e-block { margin-top: 0; }
 .uc-side { display: grid; gap: var(--space-4); min-width: 0; }
 .uc-summary { font-family: var(--font-mono); font-weight: 600; overflow-wrap: anywhere; }

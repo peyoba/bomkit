@@ -143,6 +143,18 @@ try{
   await unitRegion.getByRole('alert').waitFor();
   assert.equal(await unitRegion.locator('table').count(),0);
   await page.getByLabel('输入数值',{exact:true}).fill('3.175');
+  await page.getByLabel('反向输入单位',{exact:true}).selectOption('mil');
+  await page.getByLabel('反向输入数值',{exact:true}).fill('1000');
+  assert.ok((await unitRegion.getByRole('status').innerText()).includes('25.4 mm = 1000 mil'));
+  assert.ok((await unitRegion.locator('table').innerText()).includes('1 in'));
+  assert.equal(await page.getByLabel('输入数值',{exact:true}).inputValue(),'25.4');
+  await page.getByRole('button',{name:'互换两侧输入',exact:true}).click();
+  assert.equal(await page.getByLabel('输入单位',{exact:true}).inputValue(),'mil');
+  assert.equal(await page.getByLabel('输入数值',{exact:true}).inputValue(),'1000');
+  assert.equal(await page.getByLabel('反向输入单位',{exact:true}).inputValue(),'mm');
+  assert.equal(await page.getByLabel('反向输入数值',{exact:true}).inputValue(),'25.4');
+  await page.getByLabel('反向输入数值',{exact:true}).fill('50.8');
+  assert.ok((await unitRegion.getByRole('status').innerText()).includes('2000 mil = 50.8 mm'));
   const fractionRegion=page.getByRole('region',{name:'分数英寸换算',exact:true});
   await fractionRegion.getByLabel('分子',{exact:true}).fill('1');
   await fractionRegion.getByLabel('分母',{exact:true}).fill('8');

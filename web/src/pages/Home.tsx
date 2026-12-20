@@ -38,8 +38,8 @@ export function Home({onNavigate}: {onNavigate: (route: AppRoute) => void}) {
         <section className="e-block e-tool-card" aria-labelledby="unit-tool-title">
           <div className="e-tool-card-head"><span className="e-block-no">04</span><span className="e-mono">mm · µm · mil · in</span></div>
           <h2 id="unit-tool-title">英制与公制尺寸转换器</h2>
-          <p>在毫米、厘米、米、微米、密耳与英寸之间实时换算，并支持分数英寸与常用 PCB 线宽速查。</p>
-          <ul className="e-tool-features"><li>任意单位输入即时得到全部单位结果</li><li>分数英寸（最近 1/64）换算</li><li>常用 PCB 线宽 mil ↔ mm 速查</li></ul>
+          <p>两侧均可输入，在毫米、厘米、米、微米、密耳与英寸之间实时双向换算，并支持分数英寸与常用 PCB 线宽速查。</p>
+          <ul className="e-tool-features"><li>两侧均可输入，支持一键互换方向</li><li>分数英寸（最近 1/64）换算</li><li>常用 PCB 线宽 mil ↔ mm 速查</li></ul>
           <button type="button" className="e-btn e-btn-lg" onClick={() => onNavigate("unit")}>打开尺寸转换器<ArrowRightOutlined aria-hidden="true" /></button>
           <span className="e-boundary">仅长度换算；1 in = 25.4 mm、1 mil = 0.0254 mm 为精确值。</span>
         </section>

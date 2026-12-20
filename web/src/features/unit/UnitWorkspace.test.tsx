@@ -6,44 +6,86 @@ afterEach(cleanup);
 const region = (name: string) => within(screen.getByRole("region", {name}));
 
 describe("英制与公制尺寸转换器界面", () => {
-  it("默认 1 英寸即时换算，表格列出全部长度单位与分数英寸", () => {
+  it("默认 1 英寸即时换算，两侧输入联动且表格列出全部长度单位", () => {
     render(<UnitWorkspace />);
     expect(screen.getByRole("heading", {name: "英制与公制尺寸转换器", level: 1})).not.toBeNull();
     expect(screen.queryByLabelText("BOM 文件")).toBeNull();
     const convert = region("长度双向换算");
-    expect(convert.getByRole("status").textContent).toContain("1 in = 25.4 mm = 1 in");
+    expect(convert.getByRole("status").textContent).toContain("1 in = 25.4 mm");
+    expect((convert.getByLabelText("输入数值") as HTMLInputElement).value).toBe("1");
+    expect((convert.getByLabelText("输入单位") as HTMLSelectElement).value).toBe("inch");
+    expect((convert.getByLabelText("反向输入数值") as HTMLInputElement).value).toBe("25.4");
+    expect((convert.getByLabelText("反向输入单位") as HTMLSelectElement).value).toBe("mm");
     const table = convert.getByRole("table");
     expect(table.textContent).toContain("25.4 mm");
     expect(table.textContent).toContain("1000 mil");
     expect(table.textContent).toContain("分数英寸");
     expect(table.querySelectorAll("tbody tr")).toHaveLength(7);
   });
-  it("切换输入单位与数值后实时更新，并接受负数与 0", () => {
+  it("从反向一侧输入数值或切换单位，正向一侧与结果表同步更新", () => {
+    render(<UnitWorkspace />);
+    const convert = region("长度双向换算");
+    fireEvent.change(convert.getByLabelText("反向输入数值"), {target: {value: "50"}});
+    expect(convert.getByRole("status").textContent).toContain("1.9685039 in = 50 mm");
+    expect((convert.getByLabelText("输入数值") as HTMLInputElement).value).toBe("1.9685039");
+    expect(convert.getByRole("table").textContent).toContain("50 mm");
+    fireEvent.change(convert.getByLabelText("反向输入单位"), {target: {value: "mil"}});
+    expect(convert.getByRole("status").textContent).toContain("0.05 in = 50 mil");
+    expect(convert.getByRole("table").textContent).toContain("1.27 mm");
+    fireEvent.change(convert.getByLabelText("反向输入数值"), {target: {value: "1000"}});
+    expect(convert.getByRole("status").textContent).toContain("1 in = 1000 mil");
+    expect((convert.getByLabelText("输入数值") as HTMLInputElement).value).toBe("1");
+    expect(convert.getByRole("table").textContent).toContain("25.4 mm");
+  });
+  it("互换按钮交换两侧方向，交换后仍可从任一方向输入", () => {
+    render(<UnitWorkspace />);
+    const convert = region("长度双向换算");
+    fireEvent.click(convert.getByRole("button", {name: "互换两侧输入"}));
+    expect((convert.getByLabelText("输入单位") as HTMLSelectElement).value).toBe("mm");
+    expect((convert.getByLabelText("输入数值") as HTMLInputElement).value).toBe("25.4");
+    expect((convert.getByLabelText("反向输入单位") as HTMLSelectElement).value).toBe("inch");
+    expect((convert.getByLabelText("反向输入数值") as HTMLInputElement).value).toBe("1");
+    expect(convert.getByRole("status").textContent).toContain("25.4 mm = 1 in");
+    fireEvent.change(convert.getByLabelText("反向输入数值"), {target: {value: "2"}});
+    expect((convert.getByLabelText("输入数值") as HTMLInputElement).value).toBe("50.8");
+    expect(convert.getByRole("status").textContent).toContain("50.8 mm = 2 in");
+    expect(convert.getByRole("table").textContent).toContain("2 in");
+  });
+  it("切换正向单位与数值后实时更新，并接受负数与 0", () => {
     render(<UnitWorkspace />);
     const convert = region("长度双向换算");
     fireEvent.change(convert.getByLabelText("输入单位"), {target: {value: "mm"}});
+    expect(convert.getByRole("status").textContent).toContain("1 mm = 1 mm");
     fireEvent.change(convert.getByLabelText("输入数值"), {target: {value: "25.4"}});
-    expect(convert.getByRole("status").textContent).toContain("25.4 mm = 25.4 mm = 1 in");
+    expect(convert.getByRole("status").textContent).toContain("25.4 mm = 25.4 mm");
     expect(convert.getByRole("table").textContent).toContain("1 in");
     fireEvent.change(convert.getByLabelText("输入数值"), {target: {value: "-1"}});
     expect(convert.getByRole("status").textContent).toContain("-1 mm = -1 mm");
     expect(convert.getByRole("table").textContent).toContain("-0.039370079 in");
     fireEvent.change(convert.getByLabelText("输入数值"), {target: {value: "0"}});
-    expect(convert.getByRole("status").textContent).toContain("0 mm = 0 mm = 0 in");
+    expect(convert.getByRole("status").textContent).toContain("0 mm = 0 mm");
     expect(convert.getByRole("table").textContent).toContain("0 in");
   });
-  it("空白输入不报错，非法数值显示错误并隐藏表格", () => {
+  it("空白输入不报错，任一侧非法数值显示错误并隐藏表格", () => {
     render(<UnitWorkspace />);
     const convert = region("长度双向换算");
     fireEvent.change(convert.getByLabelText("输入数值"), {target: {value: ""}});
     expect(convert.queryByRole("alert")).toBeNull();
-    expect(convert.getByRole("status").textContent).toContain("输入数值");
+    expect(convert.getByRole("status").textContent).toContain("任意一侧输入");
     expect(convert.queryByRole("table")).toBeNull();
+    expect((convert.getByLabelText("反向输入数值") as HTMLInputElement).value).toBe("");
     fireEvent.change(convert.getByLabelText("输入数值"), {target: {value: "abc"}});
     expect(convert.getByRole("alert").textContent).toContain("有效的数字");
     expect(convert.queryByRole("table")).toBeNull();
     fireEvent.change(convert.getByLabelText("输入数值"), {target: {value: "10"}});
     expect(convert.getByRole("table")).not.toBeNull();
+    expect(convert.queryByRole("alert")).toBeNull();
+    expect((convert.getByLabelText("反向输入数值") as HTMLInputElement).value).toBe("254");
+    fireEvent.change(convert.getByLabelText("反向输入数值"), {target: {value: "xyz"}});
+    expect(convert.getByRole("alert").textContent).toContain("有效的数字");
+    expect(convert.queryByRole("table")).toBeNull();
+    fireEvent.change(convert.getByLabelText("反向输入数值"), {target: {value: "100"}});
+    expect(convert.getByRole("table").textContent).toContain("100 mm");
     expect(convert.queryByRole("alert")).toBeNull();
   });
   it("分数英寸换算支持负数与错误提示", () => {
