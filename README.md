@@ -138,6 +138,9 @@ E2E默认访问本机preview 4173，使用真正Pyodide；可用BOMKIT_E2E_URL�
 - docs/07-validation.md：此前v2交付记录，历史时点证据。
 - docs/02-contracts.md：v1冻结契约，未改；新Excel入口为独立扩展。
 - docs/01-architecture.md、03-milestones.md、04-agent-tasks.md、05-migration-map.md：历史设计及迁移参考，不把未完成计划算交付。
+- docs/13-vps.md：aistone.cv 自建 VPS（Nginx 静态托管 + `releases/` 原子切换 `current`）手动发布；
+  Windows 用 `scripts/deploy-vps.ps1`，Mac 用 `scripts/deploy-vps.sh`，Nginx 样例见根 `nginx-aistone.conf`。
+  另外两个线上地址（Vercel / Cloudflare Workers）是推送分支自动部署，与 aistone.cv 互不影响。
 
 ## GitHub → Vercel
 
@@ -148,3 +151,13 @@ E2E默认访问本机preview 4173，使用真正Pyodide；可用BOMKIT_E2E_URL�
 构建从仓库根目录运行：npm在web安装完整构建依赖，scripts/vercel-build.sh选择Python≥3.10、安装固定打包工具、重新构建bomcore wheel、准备自托管Pyodide并构建网页。只发布web/dist，不部署Python函数、不使用数据库，也不需要上传BOM资料。
 
 详情见docs/09-vercel.md。每次推送生产分支由原生GitHub连接触发部署；必须以Vercel READY及线上验收结果判断成功，不能只看git push成功。
+
+## 三个线上地址
+
+| 地址 | 托管 | 更新方式 |
+|---|---|---|
+| <https://aistone.cv> | 自建 VPS（163.7.4.151）+ Nginx 静态文件 | 本地构建 → 上传 `web/dist` → 原子切 `current`（见 docs/13-vps.md） |
+| <https://bomkit.vercel.app> | Vercel | `git push codex/excel-first-compat` 自动部署 |
+| <https://bomkit.peyoba660703.workers.dev> | Cloudflare Workers | 同上，GitHub 连接自动部署 |
+
+**推送成功只更新 Vercel / Cloudflare；aistone.cv 需要单独发布一次。**
