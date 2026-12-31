@@ -7,6 +7,7 @@ import re
 
 from .models import MaterialItem
 from .parse_rc import (
+    compare_tolerance,
     extract_package,
     normalize_package,
     normalize_tolerance,
@@ -99,6 +100,30 @@ def select_best_match(
     return best.code, best.name, best.spec, status_text, "multi", matches
 
 
+def _same_value_candidates(material_entries: list[dict], name: str, footprint: str,
+                           use_package: bool = True) -> list[dict]:
+    """阻容参数匹配的第一级：同值（±1% 数值误差）候选，并按封装收窄（软过滤）。"""
+    bom_type, bom_value = parse_bom_rc_value(name, footprint)
+    if bom_type is None:
+        return []
+    candidates = [
+        e for e in material_entries
+        if e.get("rc_type") == bom_type
+        and e.get("rc_value") is not None
+        and rc_values_equal(e["rc_value"], bom_value)
+    ]
+    if use_package:
+        bom_package = normalize_package(extract_package(footprint))
+        if bom_package:
+            pkg_matches = [
+                c for c in candidates
+                if normalize_package(c.get("rc_package")) == bom_package
+            ]
+            if pkg_matches:
+                candidates = pkg_matches
+    return candidates
+
+
 def param_fallback_search(
     material_entries: list[dict],
     name: str,
@@ -113,38 +138,50 @@ def param_fallback_search(
     `material_entries` here is a list of dict (as built by build_material_rc_index),
     each containing rc_type/rc_value/rc_package/rc_tolerance plus code/name/spec.
     Returns list of matching entries (may be empty).
+
+    精度必须一致：只有精度与 BOM 相同的候选才作为匹配结果返回（compare_tolerance == 'same'）。
+    更严/更松/未标精度的同值料不自动匹配，由 param_tolerance_alternatives 取出作备选。
     """
-    bom_type, bom_value = parse_bom_rc_value(name, footprint)
-    if bom_type is None:
-        return []
-
-    bom_package = normalize_package(extract_package(footprint))
-    bom_tolerance = normalize_tolerance(tolerance)
-
-    candidates = [
-        e for e in material_entries
-        if e.get("rc_type") == bom_type
-        and e.get("rc_value") is not None
-        and rc_values_equal(e["rc_value"], bom_value)
-    ]
+    candidates = _same_value_candidates(material_entries, name, footprint, use_package)
     if not candidates:
         return []
 
-    if use_package and bom_package:
-        pkg_matches = [
-            c for c in candidates
-            if normalize_package(c.get("rc_package")) == bom_package
-        ]
-        if pkg_matches:
-            candidates = pkg_matches
-
-    if use_tolerance and bom_tolerance:
-        tol_matches = [c for c in candidates if c.get("rc_tolerance") == bom_tolerance]
-        if tol_matches:
-            candidates = tol_matches
+    if use_tolerance:
+        bom_tolerance = normalize_tolerance(tolerance)
+        if bom_tolerance:
+            candidates = [
+                c for c in candidates
+                if compare_tolerance(bom_tolerance, c.get("rc_tolerance")) == "same"
+            ]
+            if not candidates:
+                return []
 
     candidates.sort(key=lambda c: (0 if c["code"].startswith(priority_prefix) else 1, c["code"]))
     return candidates
+
+
+def param_tolerance_alternatives(
+    material_entries: list[dict],
+    name: str,
+    footprint: str,
+    tolerance: str,
+    priority_prefix: str,
+    use_package: bool = True,
+    use_tolerance: bool = True,
+) -> list[dict]:
+    """同值但精度不一致（库更严/更松/未标精度）的候选：不自动匹配，只作备选交人工确认。"""
+    if not use_tolerance:
+        return []
+    bom_tolerance = normalize_tolerance(tolerance)
+    if not bom_tolerance:
+        return []
+    out = []
+    for c in _same_value_candidates(material_entries, name, footprint, use_package):
+        relation = compare_tolerance(bom_tolerance, c.get("rc_tolerance"))
+        if relation in ("tighter", "looser", "unknown"):
+            out.append({**c, "tolerance_relation": relation, "tolerance": c.get("rc_tolerance")})
+    out.sort(key=lambda c: (0 if c["code"].startswith(priority_prefix) else 1, c["code"]))
+    return out
 
 
 def match_device(
@@ -221,6 +258,7 @@ def match_device(
 
     param_cfg = levels.get("param", {"enabled": True})
     param_enabled = param_cfg.get("enabled", True) if isinstance(param_cfg, dict) else bool(param_cfg)
+    alternatives: list[dict] = []
     if param_enabled:
         use_package = param_cfg.get("use_package", True) if isinstance(param_cfg, dict) else True
         use_tolerance = param_cfg.get("use_tolerance", True) if isinstance(param_cfg, dict) else True
@@ -236,18 +274,32 @@ def match_device(
                 return {
                     "level": "param", "status_text": "参数匹配", "confidence": "medium",
                     "code": c["code"], "name": c["name"], "spec": c["spec"], "candidates": cands,
+                    "alternatives": [],
                 }
             group_priority = [c for c in param_candidates if c["code"].startswith(priority_prefix)]
             best = group_priority[0] if group_priority else param_candidates[0]
             return {
                 "level": "multi", "status_text": f"参数匹配({len(unique_codes)})", "confidence": "low",
                 "code": best["code"], "name": best["name"], "spec": best["spec"], "candidates": cands,
+                "alternatives": [],
             }
+        # 精度不一致的同值料不自动匹配，交给调用方作备选候选（带精度关系，供提示页说明）
+        alternatives = param_tolerance_alternatives(
+            material_rc_index, name, footprint, tolerance, priority_prefix,
+            use_package=use_package, use_tolerance=use_tolerance,
+        )
 
-    return {
+    result = {
         "level": "none", "status_text": "未匹配", "confidence": "low",
         "code": "", "name": "", "spec": "", "candidates": [],
     }
+    if alternatives:
+        result["alternatives"] = [
+            {"code": c["code"], "name": c["name"], "spec": c["spec"],
+             "tolerance": c.get("rc_tolerance"), "tolerance_relation": c["tolerance_relation"]}
+            for c in alternatives
+        ]
+    return result
 
 
 def _build_result(level, status_type, code, mname, spec, matches, low_confidence=False) -> dict:

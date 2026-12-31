@@ -14,7 +14,7 @@ beforeEach(() => {vi.clearAllMocks(); useSessionStore.getState().resetAll();});
 afterEach(cleanup);
 
 describe("Excel 导出选项：原始BOM型号核对列", () => {
-  it("默认不勾选：主表按 12 列对齐本地模板", () => {
+  it("默认不勾选：主表为本地模板列 + 末尾精度列", () => {
     render(<ExcelWorkspace />);
     const box = screen.getByTestId("excel-raw-model") as HTMLInputElement;
     expect(box.checked).toBe(false);

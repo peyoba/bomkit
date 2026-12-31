@@ -17,6 +17,7 @@ from openpyxl.styles.numbers import is_date_format
 from .detect import normalize_header
 from .models import is_dnp
 from .schema import ProfileError
+from .parse_rc import resolve_bom_tolerance
 
 MAX_ROWS = 100_000
 MAX_COLUMNS = 256
@@ -203,6 +204,11 @@ def import_bom(rows: list[list[str]], platform: str = "auto") -> tuple[dict, lis
         except ValueError as exc:
             raise ProfileError("INVALID_ROWS", f"第 {index + 1} 行数量不是有效的非负数，请校对原表") from exc
         fields["qty"] = int(qty) if qty.is_integer() else qty
+        # 阻容精度：没给精度列时从 Name/Description 提取（EDA 导出常把精度写在值里），
+        # 提取不到才留空；匹配阶段用它核对库规格精度。
+        fields["tolerance"] = resolve_bom_tolerance(
+            fields["tolerance"], fields["value"], fields["footprint"], fields["description"]
+        )
         fields["dnp"] = is_dnp(fields["description"]) or is_dnp(fields["value"])
         model = fields["mpn"] if fields["mpn"].strip() else fields["value"]
         issues = []

@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from .matching import is_specific_substring_match
 from .models import BomItem, MaterialItem, cell_text
 from .parse_rc import (
+    compare_tolerance,
     extract_package,
     normalize_package,
     normalize_tolerance,
@@ -148,8 +149,14 @@ def load_lineage(rows: list[list[str]] | None, source: str = "") -> Lineage | No
 
 # ───────────────────────── 值等价 / 封装冲突 ─────────────────────────
 
-def _rc_of_material(spec: str, name: str):
-    return parse_material_rc_params(spec, name)
+def _rc_of_material(spec: str, name: str, comp_type: str | None = None):
+    """解析规格里的阻容参数。上一版/参考表可能没有「物料名称」列（parse_material_rc_params
+    靠名称判断电阻/电容），此时按 BOM 侧已识别出的类型兜底，否则规格会退化成纯文本比较，
+    精度也就无从核对。"""
+    rc = parse_material_rc_params(spec, name)
+    if rc is None and comp_type in ("R", "C"):
+        rc = parse_material_rc_params(spec, "电阻" if comp_type == "R" else "电容")
+    return rc
 
 
 def _rc_of_bom(value: str, footprint: str):
@@ -157,16 +164,19 @@ def _rc_of_bom(value: str, footprint: str):
     return (comp_type, rc_value) if comp_type is not None else None
 
 
-def values_equal(spec: str, name: str, value: str, footprint: str = "") -> bool:
+def values_equal(spec: str, name: str, value: str, footprint: str = "", tolerance: str = "") -> bool:
     """成品 BOM 规格串 与 新版 BOM 元件值是否等价。
 
     阻容统一换算比较（0.047uF=47nF、10R=10Ω、499 裸值按电阻封装解析）；
-    非阻容按归一化文本比较（如 SN74LVC1G3157DBVR/SOT-23-6 与同名器件）。
+    精度用 compare_tolerance 核对：上一版/参考表比本版更松（±5% 顶 ±1%）不算同值，
+    更严或未标精度不算冲突。非阻容按归一化文本比较（如 SN74LVC1G3157DBVR/SOT-23-6）。
     """
-    rc_material = _rc_of_material(spec, name)
     rc_bom = _rc_of_bom(value, footprint)
+    rc_material = _rc_of_material(spec, name, rc_bom[0] if rc_bom else None)
     if rc_material and rc_bom:
-        return rc_material["type"] == rc_bom[0] and rc_values_equal(rc_material["value"], rc_bom[1])
+        if rc_material["type"] != rc_bom[0] or not rc_values_equal(rc_material["value"], rc_bom[1]):
+            return False
+        return compare_tolerance(tolerance, rc_material["tolerance"]) != "looser"
     if rc_material or rc_bom:
         return False
     return _norm(spec) == _norm(value) and bool(_norm(value))
@@ -203,18 +213,18 @@ def join_previous(item: BomItem, lineage: Lineage) -> tuple[LineageEntry | None,
         inter = len(entry.designators & refs)
         if inter == 0:
             continue  # 上一版按位号联结：位号没有交集就不能算同一行（同值不同位号交给参考表）
-        equal = 1 if values_equal(entry.spec, entry.name, item.value, item.footprint) else 0
+        equal = 1 if values_equal(entry.spec, entry.name, item.value, item.footprint, item.tolerance) else 0
         score = (equal, inter)
         if score > best_score:
             best, best_score = entry, score
     if best is None:
         return None, False
-    equal = values_equal(best.spec, best.name, item.value, item.footprint)
+    equal = values_equal(best.spec, best.name, item.value, item.footprint, item.tolerance)
     if equal:
         return best, False
     # 值确实变了（两边都能解析出阻容值）→ 位号拆分：同位号换了值，旧编码不可信。
     rc_new_type, rc_new_value = parse_bom_rc_value(item.value, item.footprint)
-    rc_old = parse_material_rc_params(best.spec, best.name)
+    rc_old = _rc_of_material(best.spec, best.name, rc_new_type)
     if rc_new_type is not None and rc_old is not None and rc_old["type"] == rc_new_type:
         return best, True
     # 纯文本差异：旧行位号仍完整包含在本行里，视为分组变化而非改值。
@@ -239,10 +249,10 @@ def search_reference(
     device = (item.mpn or item.value).strip()
     pkg = normalize_package(extract_package(item.footprint))
 
-    # R0 位号匹配（同板改版最可靠）
+    # R0 位号匹配（同板改版最可靠）：值、封装、精度都要一致
     hits = [e for e in entries
             if refs and (e.designators & refs) and e.footprint == item.footprint
-            and values_equal(e.spec, e.name, item.value, item.footprint)]
+            and values_equal(e.spec, e.name, item.value, item.footprint, item.tolerance)]
     if hits:
         return _prefer(_dedup(hits)), "位号匹配"
 
@@ -268,7 +278,7 @@ def search_reference(
     if bom_type is not None:
         stage = []
         for e in entries:
-            rc = parse_material_rc_params(e.spec, e.name)
+            rc = _rc_of_material(e.spec, e.name, bom_type)
             if rc and rc["type"] == bom_type and rc_values_equal(rc["value"], bom_value) \
                     and not package_conflict(e.spec, item.footprint):
                 stage.append(e)
@@ -278,10 +288,12 @@ def search_reference(
                 pk = [e for e in stage
                       if normalize_package(extract_package(e.footprint) or _pkg_in_spec(e.spec)) == pkg]
                 stage = pk or stage
-            tol = normalize_tolerance(item.tolerance)
-            if tol:
-                th = [e for e in stage if normalize_tolerance(_tol_in_spec(e.spec)) == tol]
-                stage = th or stage
+            if normalize_tolerance(item.tolerance):
+                # 精度必须一致：不一致（更严/更松/未标）不自动匹配，由调用方作备选候选
+                stage = [e for e in stage
+                         if compare_tolerance(item.tolerance, _entry_tolerance(e, bom_type)) == "same"]
+                if not stage:
+                    return [], ""
             return _prefer(stage), "参数匹配"
     return [], ""
 
@@ -292,9 +304,30 @@ def _pkg_in_spec(spec: str):
     return None
 
 
-def _tol_in_spec(spec: str):
-    m = re.search(r"±?\s*(\d+(?:\.\d+)?)\s*%", spec)
-    return m.group(0) if m else ""
+def _entry_tolerance(entry: LineageEntry, comp_type: str | None = None) -> str | None:
+    rc = _rc_of_material(entry.spec, entry.name, comp_type)
+    return normalize_tolerance(rc["tolerance"]) if rc else None
+
+
+def reference_tolerance_alternatives(item: BomItem, entries: list[LineageEntry]) -> list[dict]:
+    """参考表里同值但精度不一致（更严/更松/未标精度）的已批料：不自动匹配，只作备选交人工确认。"""
+    bom_type, bom_value = parse_bom_rc_value(item.value, item.footprint)
+    if bom_type is None or not normalize_tolerance(item.tolerance):
+        return []
+    out, seen = [], set()
+    for e in entries:
+        rc = _rc_of_material(e.spec, e.name, bom_type)
+        if not rc or rc["type"] != bom_type or not rc_values_equal(rc["value"], bom_value):
+            continue
+        if package_conflict(e.spec, item.footprint):
+            continue
+        relation = compare_tolerance(item.tolerance, rc["tolerance"])
+        if relation not in ("tighter", "looser", "unknown") or e.code in seen:
+            continue
+        seen.add(e.code)
+        out.append({"code": e.code, "name": e.name, "spec": e.spec,
+                    "tolerance": rc["tolerance"], "tolerance_relation": relation})
+    return sorted(out, key=lambda c: (0 if str(c["code"]).startswith("01.") else 1, str(c["code"])))
 
 
 def _dedup(entries: list[LineageEntry]) -> list[LineageEntry]:
@@ -314,21 +347,26 @@ def exclude_entries(entries: list[LineageEntry], code: str) -> list[LineageEntry
 
 def suggest_near(item: BomItem, materials: list[MaterialItem], rc_index: list[dict],
                  limit: int = 4) -> list[dict]:
-    """未匹配时的备选：阻容 → 同值但封装/公差不同的料；其他 → 型号相似度最接近的系统规格。"""
+    """未匹配时的备选：阻容 → 同值但封装/公差不同的料（同精度的排前面）；其他 → 型号相似度最接近的系统规格。"""
     out: list[dict] = []
     bom_type, bom_value = parse_bom_rc_value(item.value, item.footprint)
     if bom_type is not None:
+        tol = normalize_tolerance(item.tolerance)
+        hits: list[tuple[int, dict]] = []
         for e in rc_index:
             if e.get("rc_type") == bom_type and rc_values_equal(e["rc_value"], bom_value):
-                out.append({"code": e["code"], "name": e["name"], "spec": e["spec"]})
-    else:
-        du = _norm(item.mpn or item.value)
-        if len(du) >= 6:
-            cores: dict[str, dict] = {}
-            for m in materials:
-                cores.setdefault(m.spec_core, {"code": m.code, "name": m.name, "spec": m.spec})
-            for key in difflib.get_close_matches(du, list(cores.keys()), n=3, cutoff=0.75):
-                out.append(cores[key])
+                same_tol = bool(tol) and normalize_tolerance(e.get("rc_tolerance")) == tol
+                hits.append((0 if same_tol else 1, {"code": e["code"], "name": e["name"], "spec": e["spec"]}))
+        ordered = sorted(hits, key=lambda kv: (
+            kv[0], 0 if str(kv[1]["code"]).startswith("01.") else 1, str(kv[1]["code"])))
+        return [c for _, c in ordered][:limit]
+    du = _norm(item.mpn or item.value)
+    if len(du) >= 6:
+        cores: dict[str, dict] = {}
+        for m in materials:
+            cores.setdefault(m.spec_core, {"code": m.code, "name": m.name, "spec": m.spec})
+        for key in difflib.get_close_matches(du, list(cores.keys()), n=3, cutoff=0.75):
+            out.append(cores[key])
     return _prefer_candidates(out)[:limit]
 
 

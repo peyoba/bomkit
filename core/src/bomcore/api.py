@@ -8,6 +8,7 @@ from . import render as render_mod
 from .grouping import group_and_sort
 from .matching import DEFAULT_MATCH_CONFIG, build_material_rc_index, match_device
 from .models import BomItem, MaterialItem, cell_text, is_dnp
+from .parse_rc import resolve_bom_tolerance
 from .schema import ProfileError, validate_input_profile
 
 
@@ -62,16 +63,19 @@ def _rows_to_bom_items(rows: list[list[str]], profile: dict) -> list[BomItem]:
             )
 
         description = values.get("description", "")
+        value_text = values.get("value", "")
+        footprint = values.get("footprint", "")
         item = BomItem(
             designator=values.get("designator", ""),
             qty=qty,
-            value=values.get("value", ""),
-            footprint=values.get("footprint", ""),
+            value=value_text,
+            footprint=footprint,
             mpn=values.get("mpn", ""),
             manufacturer=values.get("manufacturer", ""),
             description=description,
             category=values.get("category", ""),
-            tolerance=values.get("tolerance", ""),
+            # 没给精度列时从 Name/Description 提取阻容精度，匹配阶段核对库规格精度
+            tolerance=resolve_bom_tolerance(values.get("tolerance", ""), value_text, footprint, description),
             # 兼容旧版 Profile：detect 尚未按 kind 过滤时，BOM 的"物料编码"
             # 列会被存成 column_map["物料编码"]="code"；读回时转成 source_code。
             source_code=(values.get("source_code") or values.get("code") or "").strip(),

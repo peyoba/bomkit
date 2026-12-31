@@ -34,7 +34,7 @@ export interface SessionState {
   excelMeta: ExcelMeta;
   excelFilename: string;
   excelTrace: boolean;
-  /** 是否附带主表"原始BOM型号（核对后删）"列（默认关：12 列对齐本地模板）。 */
+  /** 是否附带主表"原始BOM型号（核对后删）"列（默认关：本地模板 12 列 + 末尾"精度"列）。 */
   excelRawModel: boolean;
 
   reviewSnapshot: ReviewSnapshot | null;

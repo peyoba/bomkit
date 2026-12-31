@@ -16,6 +16,16 @@ from openpyxl.styles import Font, PatternFill
 from .grouping import clean_secondary_category, group_and_sort
 from .matching import build_material_rc_index, match_device
 from .models import BomItem, MaterialItem, cell_text, is_dnp
+from .lineage import (
+    exclude_entries,
+    join_previous,
+    load_lineage,
+    order_items,
+    reference_tolerance_alternatives,
+    search_reference,
+    suggest_near,
+)
+from .parse_rc import normalize_tolerance
 from .render import (
     FILL_DNP,
     FILL_MATCH,
@@ -27,22 +37,15 @@ from .render import (
     FILL_NON_COMPONENT,
     FILL_NONE,
     FILL_PARAM,
+    _col_letter_to_index,
+    _index_to_col_letter,
     _resolve_row,
     render,
-)
-from .lineage import (
-    exclude_entries,
-    join_previous,
-    load_lineage,
-    order_items,
-    search_reference,
-    suggest_near,
 )
 from .review_export import safe_cell
 from .review_import import import_bom, normalize_header, validate_rows
 from .review_rules import candidate_findings, material_evidence
 from .schema import ProfileError
-
 AMBER = PatternFill("solid", fgColor="FFEB9C", bgColor="FFEB9C")
 STATUS_FILLS = {
     "exact": FILL_MATCH,
@@ -51,16 +54,19 @@ STATUS_FILLS = {
     "param": FILL_PARAM,
     "none": FILL_NONE,
     "non_component": FILL_NON_COMPONENT,
+    # 备选（同值但精度不一致）：不自动匹配，主表展开为备选行，状态列标琥珀色待确认
+    "alternative": AMBER,
 }
 # DNP（不贴装）/非物料整行浅灰：用户确认保留的 v2 例外（其余行不做整行铺色）。
 FILL_NON_POP = PatternFill("solid", fgColor="EDEDED", bgColor="EDEDED")
 _REF_LEVEL_MAP = {"位号匹配": "exact", "型号精确匹配": "exact", "型号匹配": "model",
                   "料号匹配": "substring", "参数匹配": "param"}
-# 主表匹配状态只允许这 7 类文案（与本地旧工具一致）；上一版继承/参考表只影响 level，
-# 文案仍按命中级归类，继承来源写入 Excel校对提示。
+# 主表匹配状态文案（与本地旧工具一致）：精确/型号/料号/参数/未匹配/非物料 + 备选（精度不一致待确认）；
+# 上一版继承/参考表只影响 level，文案仍按命中级归类，继承来源写入 Excel校对提示。
 _STD_STATUS = {
     "exact": "精确匹配", "model": "型号匹配", "substring": "料号匹配",
     "param": "参数匹配", "none": "未匹配", "non_component": "非物料", "skipped": "",
+    "alternative": "备选",
 }
 # 状态列底色：料号匹配与精确/型号匹配同为浅绿（旧工具基线；琥珀色仅留作旧版渲染兼容）。
 _V2_STATUS_FILLS = {
@@ -70,9 +76,44 @@ _V2_STATUS_FILLS = {
     "param": FILL_PARAM,
     "none": FILL_NONE,
     "non_component": FILL_NON_COMPONENT,
+    "alternative": AMBER,
 }
 # 多候选/备选提示统一措辞：候选已在主表原地展开，不再有底部候选区。
 _EXPAND_HINT = "候选已在主表原地展开（候选i/n），请保留正确候选、删除其余候选行"
+_ALTERNATIVE_HINT = "同值物料精度与本行不一致，不自动匹配；已在主表展开为备选i/n，请确认精度是否可用"
+
+
+_RELATION_LABELS = {"tighter": "更严", "looser": "更松", "unknown": "未标精度"}
+
+
+def _alternative_text(alt: dict) -> str:
+    tolerance = alt.get("tolerance") or "未标注"
+    label = _RELATION_LABELS.get(alt.get("tolerance_relation", ""), "精度不同")
+    return f"{alt['code']}[{alt['spec']}｜精度 {tolerance}（{label}）]"
+
+
+def _attach_alternatives(match: dict, item: BomItem, ref_entries=None) -> dict:
+    """未匹配但库里有同值、精度不一致的物料 → 转为备选候选行（不自动匹配，交人工确认）。
+
+    备选来自两处：金蝶物料表参数匹配带出的 alternatives，以及参考表里同值不同精度的已批料。
+    """
+    if match.get("level") != "none":
+        return match
+    alternatives = list(match.get("alternatives") or [])
+    if ref_entries:
+        known = {a["code"] for a in alternatives}
+        for alt in reference_tolerance_alternatives(item, ref_entries):
+            if alt["code"] not in known:
+                alternatives.append(alt)
+                known.add(alt["code"])
+    if not alternatives:
+        return match
+    match["level"] = "alternative"
+    match["status_text"] = f"备选1/{len(alternatives)}"
+    match["confidence"] = "low"
+    match["candidates"] = [{"code": a["code"], "name": a["name"], "spec": a["spec"]} for a in alternatives]
+    match["alternative_details"] = alternatives
+    return match
 
 
 def _standard_status(level: str) -> str:
@@ -211,7 +252,9 @@ def _lineage_result(item, prev, ref_entries, kind, materials, rc_index, code_to_
             "candidates": [inherited.as_candidate()],
         }, "【上一版继承】未提供金蝶表，沿用上一版规格", "previous"
     if inherited is not None and split:
-        notes.append(f"【位号拆分】上一版[{inherited.spec}]与本版[{item.value}]不同，按本版值重新匹配")
+        cur = item.value if not item.tolerance or item.tolerance in item.value \
+            else f"{item.value} {item.tolerance}".strip()
+        notes.append(f"【位号拆分】上一版[{inherited.spec}]与本版[{cur}]不同，按本版值重新匹配")
         result, note, source = by_material()
         if note:
             notes.append(note)
@@ -312,6 +355,16 @@ def analyze_excel(bom_rows, material_rows=None, platform="auto", previous_rows=N
             match = copy.deepcopy(result)
             match["source"] = origin
             match.setdefault("suggestions", [])
+        match = _attach_alternatives(match, item, ref_entries)
+        if match["level"] == "alternative":
+            # 保留【位号拆分】等说明；"系统无匹配/备选：…" 之后的内容由备选行与精度提示替代
+            kept_parts = []
+            for part in note.split("；"):
+                if "系统无匹配" in part or part.startswith("备选："):
+                    break
+                if part:
+                    kept_parts.append(part)
+            note = "；".join(part for part in ("；".join(kept_parts), _ALTERNATIVE_HINT) if part)
         match["selected"] = next((i for i, c in enumerate(match["candidates"]) if c["code"].startswith("01.")), 0)
         match["manual_code"] = None
         stats[match["level"]] += 1
@@ -361,6 +414,7 @@ def analyze_excel(bom_rows, material_rows=None, platform="auto", previous_rows=N
             "material_count": len(lookup) if kind == "legacy" else len(materials),
             "multi": stats["multi"],
             "unmatched": stats["none"],
+            "alternative": stats["alternative"],
             "non_component": stats["non_component"],
             "low_confidence": stats["substring"],
             "previous": stats["previous"],
@@ -369,24 +423,37 @@ def analyze_excel(bom_rows, material_rows=None, platform="auto", previous_rows=N
     }
 
 
-# 公司规则 v2 主表布局（规范第 2 节）：默认与本地旧工具同为 A–L 共 12 列；
-# include_raw_model=True 时在 J 插入"原始BOM型号（核对后删）"，JLC规格/Description/匹配状态顺延为 K/L/M。
+# 公司规则 v2 主表布局（规范第 2 节）：公司基线列 A–L 顺序不变，「精度」列固定追加在最后
+# （默认 M；include_raw_model=True 时在 J 插入"原始BOM型号（核对后删）"，
+#  JLC规格/Description/匹配状态顺延为 K/L/M，精度为 N）。
 _V2_STANDARD_HEADERS = ["序号", "物料编码", "物料名称", "规格型号（金蝶）", "位号", "数量",
                         "封装", "厂商", "备注"]
 _V2_AUX_HEADERS = ["JLC规格", "Description", "匹配状态"]
 _V2_RAW_MODEL_HEADER = "原始BOM型号（核对后删）"
-_V2_TAIL_LETTERS = ("J", "K", "L", "M")
+_TOLERANCE_HEADER = "精度"
+_TOLERANCE_WIDTH = 10
 # A–I 为常规内容列；I（备注）数据行留空，由 _company_workbook_v2 清成真空单元格。
 _V2_HEAD_COLUMNS = {
     "A": "seq", "B": "code", "C": "material_name", "D": "material_spec",
     "E": "designator", "F": "qty", "G": "footprint", "H": "manufacturer", "I": None,
 }
 _V2_HEAD_WIDTHS = {"A": 6, "B": 16, "C": 17, "D": 47, "E": 60, "F": 8, "G": 13, "H": 15, "I": 10}
+
+
+def _field_col(columns: dict, field_id: str) -> int:
+    """按字段名在 v2 布局里定位列号（「精度」列追加在最后，不能再写死"状态列=最后一列"）。"""
+    letter = next(letter for letter, field in columns.items() if field == field_id)
+    return _col_letter_to_index(letter)
+
+
 _STANDARD_COLS = 9  # 组底色只铺 A–I；辅助列 J 起保持白底
 
 
 def _v2_layout(include_raw_model: bool):
-    """按是否附带"原始BOM型号"列生成 (columns, headers, widths)，禁止硬编码 12/13。"""
+    """按是否附带"原始BOM型号"列生成 (columns, headers, widths)，禁止硬编码列数。
+
+    「精度」列是提取到的阻容精度（±1% 等），固定追加在最后一列，不移动 A–L 基线列。
+    """
     tail_fields = ["mpn", "description", "match_status"]
     tail_widths = [30, 15, 14]
     tail_headers = list(_V2_AUX_HEADERS)
@@ -394,11 +461,17 @@ def _v2_layout(include_raw_model: bool):
         tail_fields.insert(0, "source_text")
         tail_widths.insert(0, 14)
         tail_headers.insert(0, _V2_RAW_MODEL_HEADER)
+    tail_fields.append("tolerance")
+    tail_widths.append(_TOLERANCE_WIDTH)
+    tail_headers.append(_TOLERANCE_HEADER)
     columns, widths = dict(_V2_HEAD_COLUMNS), dict(_V2_HEAD_WIDTHS)
-    for letter, field, width in zip(_V2_TAIL_LETTERS, tail_fields, tail_widths):
+    headers = list(_V2_STANDARD_HEADERS)
+    for offset, (field, header, width) in enumerate(zip(tail_fields, tail_headers, tail_widths)):
+        letter = _index_to_col_letter(len(_V2_HEAD_COLUMNS) + offset + 1)
         columns[letter] = field
         widths[letter] = width
-    return columns, _V2_STANDARD_HEADERS + tail_headers, widths
+        headers.append(header)
+    return columns, headers, widths
 
 
 _EMPTY_BOARD_SUFFIX = re.compile(r"[（(]\s*空\s*[)）]\s*$")
@@ -423,6 +496,21 @@ def _company_workbook(items, meta, has_material):
     profile = json.loads(resources.files("bomcore").joinpath("presets/default_output_template.json").read_text())
     if not has_material:
         profile["columns"].pop("L")
+    # 「精度」列固定追加在最后一列（A–L 公司基线列序不变）：有物料表为 M，无物料表为 L
+    last_letter = max(profile["columns"], key=_col_letter_to_index)
+    tolerance_letter = _index_to_col_letter(_col_letter_to_index(last_letter) + 1)
+    profile["columns"][tolerance_letter] = "tolerance"
+    profile["headers"] = (
+        ["序号", "物料编码", "物料名称", "规格型号（金蝶）", "位号", "数量", "封装", "厂商", "备注",
+         "JLC规格", "Description"]
+        + (["匹配状态"] if has_material else [])
+        + [_TOLERANCE_HEADER]
+    )
+    widths = {"A": 6, "B": 16, "C": 17, "D": 47, "E": 60, "F": 8, "G": 13, "H": 15, "I": 10, "J": 30, "K": 15}
+    if has_material:
+        widths["L"] = 14
+    widths[tolerance_letter] = _TOLERANCE_WIDTH
+    profile["column_widths"] = widths
     workbook = load_workbook(io.BytesIO(render(items, profile, meta)))
     ws = workbook.active
     row_number, multi_group, quantity = 5, 0, 0
@@ -482,7 +570,12 @@ def _company_workbook_v2(items, meta, has_material, include_raw_model=False):
         # 先记下候选来源（参数匹配候选走双蓝交替，其余走双橙），再统一成 7 类标准状态文案。
         match["param_group"] = "参数匹配" in cell_text(match.get("status_text"))
         level = match.get("level")
-        match["status_text"] = "候选1/1" if level == "multi" else _standard_status(level)
+        if level == "multi":
+            match["status_text"] = "候选1/1"
+        elif level == "alternative":
+            match["status_text"] = f"备选1/{max(len(match.get('candidates') or []), 1)}"
+        else:
+            match["status_text"] = _standard_status(level)
     columns, headers, widths = _v2_layout(include_raw_model)
     profile = json.loads(resources.files("bomcore").joinpath("presets/default_output_template.json").read_text())
     profile["columns"] = columns
@@ -495,7 +588,7 @@ def _company_workbook_v2(items, meta, has_material, include_raw_model=False):
     workbook = load_workbook(io.BytesIO(render(items, profile, meta)))
     ws = workbook.active
     total_cols = len(columns)
-    status_col, desc_col = total_cols, total_cols - 1
+    status_col, desc_col = _field_col(columns, "match_status"), _field_col(columns, "description")
     row_number, quantity, group_index = 5, 0, 0
     for item in items:
         fields, match = item["fields"], item["match"]
@@ -557,6 +650,27 @@ _CONFLICTS = {
 }
 
 
+def _tolerance_notes(fields: dict, match: dict) -> list[str]:
+    """阻容精度核对提示（只在需要人工确认时给出，精度一致的行不刷提示页）。
+
+    - 备选（精度不一致）：列出库里同值但精度不同/未标精度的编码，说明未自动匹配、需人工确认；
+    - 未匹配且无同值料：提示库内无同值可用命中。
+    """
+    shown = cell_text(fields.get("tolerance"))
+    if match.get("level") == "alternative":
+        details = match.get("alternative_details") or []
+        listed = "；".join(_alternative_text(a) for a in details)
+        return [f"阻容精度不一致（未自动匹配）：BOM {shown or '未标注'}；备选精度：{listed}"]
+    if not normalize_tolerance(fields.get("tolerance")):
+        return []
+    if match.get("level") in ("non_component", "skipped", "exact", "model", "substring"):
+        return []  # 型号/料号命中时精度随料号确定，不再单独核对
+    if match.get("candidates"):
+        # 参数匹配/多候选现在只可能是同精度（compare_tolerance == 'same'）
+        return []
+    return [f"阻容精度：BOM {shown}，库内无同值可用命中，请核对备选或新建编码"]
+
+
 def _trace(workbook, analysis, bom_rows):
     raw = workbook.create_sheet("原始输入")
     for nr, row in enumerate(bom_rows, 1):
@@ -592,6 +706,7 @@ def _trace(workbook, analysis, bom_rows):
                 messages.append(
                     f"组内{label}不同；主表仍按旧规则合并并取首个非空值，原始输入附表保留全部原值，请在Excel核对是否需拆分"
                 )
+        messages.extend(_tolerance_notes(fields, match))
         if match["level"] != "non_component":
             for source in sources:
                 messages.extend(source["issues"])

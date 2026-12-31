@@ -94,7 +94,7 @@ def _resolve_row(item: dict, priority_prefix: str = "01.") -> dict:
                       "status_text": match.get("status_text", ""), "level": level}],
         }
 
-    if level == "multi":
+    if level in ("multi", "alternative"):
         # 去重后唯一 code 时不算真正歧义（防御性分支，正常情况下 matching.py
         # 已保证 multi 级别至少有 2 个唯一 code）。
         seen = set()
@@ -107,13 +107,16 @@ def _resolve_row(item: dict, priority_prefix: str = "01.") -> dict:
             c = dedup[0] if dedup else {"code": "", "name": "", "spec": ""}
             return {"expand": False, "rows": [{**c, "status_text": match.get("status_text", ""), "level": level}]}
 
-        is_param = str(match.get("status_text", "")).startswith("参数匹配")
+        # 备选（精度不一致）：不是匹配结果，逐行标 备选i/n，由用户在 Excel 确认；
+        # 普通多候选仍标 候选i/n（参数匹配类走双蓝，其余走双橙）。
+        is_param = level == "multi" and str(match.get("status_text", "")).startswith("参数匹配")
+        label = "备选" if level == "alternative" else "候选"
         rows = []
         for i, c in enumerate(dedup):
             rows.append({
                 "code": c["code"], "name": c["name"], "spec": c["spec"],
-                "status_text": f"候选{i + 1}/{len(dedup)}",
-                "level": "multi_param" if is_param else "multi",
+                "status_text": f"{label}{i + 1}/{len(dedup)}",
+                "level": "multi_param" if is_param else level,
                 "_alt": i % 2,
             })
         return {"expand": True, "rows": rows}
@@ -147,7 +150,7 @@ def _resolve_row(item: dict, priority_prefix: str = "01.") -> dict:
 
 def _row_fill(row_info: dict) -> PatternFill | None:
     level = row_info["level"]
-    if level == "multi":
+    if level in ("multi", "alternative"):
         return FILL_MULTI_A if row_info.get("_alt", 0) == 0 else FILL_MULTI_B
     if level == "multi_param":
         return FILL_MULTI_PARAM_A if row_info.get("_alt", 0) == 0 else FILL_MULTI_PARAM_B

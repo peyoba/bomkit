@@ -139,7 +139,7 @@ export function ExcelWorkspace({onActivityChange}: {onActivityChange?: (busy: bo
                       onChange={e => {setExcelTrace(e.target.checked); setResult(null);}} />
                       <span>附原始输入与校对提示</span><span className="e-optional">可选</span>
                     </label>
-                    <label className="e-checkbox-line" title="默认 12 列对齐本地模板，勾选后追加原始BOM型号核对列">
+                    <label className="e-checkbox-line" title="默认在本地模板 12 列后追加「精度」列（提取到的阻容精度）；勾选后插入原始BOM型号核对列">
                       <input type="checkbox" data-testid="excel-raw-model" checked={rawModel} disabled={busy}
                         onChange={e => {setExcelRawModel(e.target.checked); setResult(null);}} />
                       <span>包含"原始BOM型号"列</span><span className="e-optional">可选</span>

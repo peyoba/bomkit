@@ -81,6 +81,46 @@ _RC_SPLIT_RE = re.compile(r"[\/()（）,，]")
 R_MULT = {"m": 1e-3, "R": 1, "r": 1, "K": 1e3, "k": 1e3, "M": 1e6}
 C_UNIT_MULT = {"p": 1, "P": 1, "n": 1e3, "N": 1e3, "u": 1e6, "U": 1e6, "μ": 1e6, "µ": 1e6}
 
+# ── 阻容精度（tolerance）──
+# 真实数据里精度有两种写法，必须都能认出来，否则参数匹配会把 ±1% 的 BOM 行配成 ±5% 的料：
+#   1. 百分数：'10kΩ±1%'、'4.7K±1%/R0603'、'100PF/100V 10%/0603'、'0603 200PF 200V 5%'
+#   2. EIA/IEC 字母码（公司/嘉立创规格编码）：'RC-0402-470K-F'、'CC-0201-100nF-10V-K'
+#      F=±1% G=±2% J=±5% K=±10% M=±20%（电阻另有 A/B/C/D=±0.05/0.1/0.25/0.5%）。
+#      电容的 B/C/D 是绝对 pF 公差（±0.1/0.25/0.5pF），与百分数不可比，故电容只认 F/G/J/K/M。
+_TOL_PCT_RE = re.compile(r"±?\s*(\d+(?:\.\d+)?)\s*%")
+_TOL_CODE_R = {
+    "A": "0.05%", "B": "0.1%", "C": "0.25%", "D": "0.5%",
+    "F": "1%", "G": "2%", "J": "5%", "K": "10%", "M": "20%",
+}
+_TOL_CODE_C = {"F": "1%", "G": "2%", "J": "5%", "K": "10%", "M": "20%"}
+# 超过 50% 的百分数不是阻容精度（'0-100%RH' 这类描述不能当公差）。
+_MAX_TOLERANCE_PERCENT = 50.0
+
+
+def _pct_tolerance(text: str) -> str | None:
+    """文本里的百分数精度，归一化为 '1%'；没有或数值不像公差时返回 None。"""
+    for m in _TOL_PCT_RE.finditer(str(text or "")):
+        if float(m.group(1)) <= _MAX_TOLERANCE_PERCENT:
+            return m.group(1) + "%"
+    return None
+
+
+def _code_tolerance(text: str, comp_type: str | None) -> str | None:
+    """公司规格编码的尾字母精度（'RC-0402-470K-F' -> '1%'）。
+
+    只在用 '-' 分段的编码里、且最后一段恰好是一个字母时才认，避免把
+    'RS-03K1002FT'、'0603B104K500NT' 这类料号里的字母当精度。
+    """
+    head = str(text or "").split("/")[0].strip()
+    parts = [p.strip() for p in head.split("-") if p.strip()]
+    if len(parts) < 2:
+        return None
+    tail = parts[-1].upper()
+    if len(tail) != 1:
+        return None
+    table = _TOL_CODE_C if comp_type == "C" else _TOL_CODE_R
+    return table.get(tail)
+
 
 def rc_segments(text: str) -> list[str]:
     """Split a spec/name string on common delimiters so that a value embedded
@@ -145,31 +185,29 @@ def parse_capacitor_pf(seg: str) -> float | None:
     return None
 
 
-def parse_bom_rc_value(name: str, footprint: str | None = None) -> tuple[str | None, float | None]:
-    """Parse R/C value from BOM Name field (e.g. '10kΩ' -> ('R', 10000) / '100nF' -> ('C', 100000)).
+_VALUE_SPLIT_RE = re.compile(r"[/,，;；()（）\s]+")
 
-    Intentionally conservative: the BOM 'Name' field can also hold arbitrary
-    part numbers for non-R/C components (e.g. 'TMP101NA/3K-DNP'), so — unlike
-    the material-table parser — this only trusts a segment that is *entirely*
-    consumed by a single value expression, never a value found inside a
-    larger free-text string.
 
-    Returns (component_type, value_in_base_unit) or (None, None).
-    """
-    cleaned = re.sub(r"-?DNP$", "", name.strip(), flags=re.IGNORECASE).strip()
-    if not cleaned:
-        return None, None
+def _value_segments(text: str) -> list[str]:
+    """把 BOM 值拆成候选段（'0.1μF/16V' -> ['0.1μF', '16V']）。"""
+    return [seg for seg in _VALUE_SPLIT_RE.split(text) if seg]
 
-    # Resistor: <number>[m|k|K|M]?[欧|Ω|ohm] — the whole string must be the value.
-    m = re.match(r"^(\d+(?:\.\d+)?)\s*([mkKM])?\s*" + OHM_WORD + r"$", cleaned)
+
+def _strip_tolerance_token(seg: str) -> str:
+    return _TOL_PCT_RE.sub("", seg).strip()
+
+
+def _parse_value_segment(seg: str, footprint: str | None) -> tuple[str | None, float | None]:
+    # Resistor: <number>[m|k|K|M]?[欧|Ω|ohm] — the whole segment must be the value.
+    m = re.match(r"^(\d+(?:\.\d+)?)\s*([mkKM])?\s*" + OHM_WORD + r"$", seg)
     if m:
         num = float(m.group(1))
         mult_char = m.group(2) or ""
         multiplier = {"m": 1e-3, "k": 1e3, "K": 1e3, "M": 1e6, "": 1}[mult_char]
         return "R", num * multiplier
 
-    # Capacitor: <number>[u|U|n|N|p|P|μ|µ]F — whole string must be the value.
-    m = re.match(r"^(\d+(?:\.\d+)?)\s*([pnuUNPμµ])\s*[Ff]$", cleaned)
+    # Capacitor: <number>[u|U|n|N|p|P|μ|µ]F — the whole segment must be the value.
+    m = re.match(r"^(\d+(?:\.\d+)?)\s*([pnuUNPμµ])\s*[Ff]$", seg)
     if m:
         num = float(m.group(1))
         mult = C_UNIT_MULT.get(m.group(2)) or C_UNIT_MULT[m.group(2).lower()]
@@ -178,10 +216,34 @@ def parse_bom_rc_value(name: str, footprint: str | None = None) -> tuple[str | N
     # 裸数值（嘉立创/立创EDA 常导出 '499'、'1k'，没有单位）：只有封装明确以 R 开头
     # 才按电阻解析，避免把 '100' 这类无单位数字误判成电容值。
     if footprint and re.match(r"^R\s*\d{4}", footprint.strip(), re.IGNORECASE):
-        m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([kKmMrR]?)", cleaned)
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([kKmMrR]?)", seg)
         if m:
             return "R", float(m.group(1)) * R_MULT.get(m.group(2) or "", 1)
 
+    return None, None
+
+
+def parse_bom_rc_value(name: str, footprint: str | None = None) -> tuple[str | None, float | None]:
+    """Parse R/C value from BOM Name field (e.g. '10kΩ' -> ('R', 10000) / '100nF' -> ('C', 100000)).
+
+    Intentionally conservative: the BOM 'Name' field can also hold arbitrary
+    part numbers for non-R/C components (e.g. 'TMP101NA/3K-DNP'), so — unlike
+    the material-table parser — this only trusts a segment that is *entirely*
+    consumed by a single value expression, never a value found inside a
+    larger free-text string. Real exports write '10kΩ±1%'、'0.1μF/16V'、
+    '100nF/50V/±10%'：精度/耐压等附属段先切掉再匹配，否则整串匹配不上，
+    阻容行会整行漏匹配（精度也就无从核对）。
+
+    Returns (component_type, value_in_base_unit) or (None, None).
+    """
+    cleaned = re.sub(r"-?DNP$", "", str(name or "").strip(), flags=re.IGNORECASE).strip()
+    if not cleaned:
+        return None, None
+
+    for seg in _value_segments(cleaned):
+        comp_type, value = _parse_value_segment(_strip_tolerance_token(seg), footprint)
+        if comp_type is not None:
+            return comp_type, value
     return None, None
 
 
@@ -211,12 +273,10 @@ def parse_material_rc_params(spec: str, mat_name: str) -> dict | None:
 
     value = None
     package = None
-    tolerance = None
 
-    # Tolerance: ±N%
-    tol_m = re.search(r"±?\s*(\d+(?:\.\d+)?)\s*%", spec_str)
-    if tol_m:
-        tolerance = tol_m.group(1) + "%"
+    # 精度：先认百分数（'10K±1%/R0603'、'0603 200PF 200V 5%'），再认编码尾字母
+    # （'RC-0402-470K-F' -> 1%）。两者都没有时保持 None（精度未知，匹配时不算冲突）。
+    tolerance = _pct_tolerance(spec_str) or _code_tolerance(spec_str, comp_type)
 
     # Package: find 4-digit known package code
     for pm in re.finditer(r"(\d{4})", spec_str):
@@ -248,6 +308,68 @@ def normalize_tolerance(tol_str: str | None) -> str | None:
         return None
     m = re.search(r"(\d+(?:\.\d+)?)\s*%", str(tol_str))
     return m.group(1) + "%" if m else None
+
+
+def _tolerance_percent(tol_str) -> float | None:
+    normalized = normalize_tolerance(tol_str)
+    if not normalized:
+        return None
+    try:
+        return float(normalized.rstrip("%"))
+    except ValueError:
+        return None
+
+
+def compare_tolerance(bom_tolerance, lib_tolerance) -> str:
+    """阻容精度核对：返回 'same' 一致 / 'tighter' 库比 BOM 更严 / 'looser' 库比 BOM 更松
+    / 'unknown' 库未标精度 / '' BOM 没写精度（无需核对）。
+
+    更严的料（±1% 顶 ±5%）满足要求，可以保留待人工确认；更松的料（±5% 顶 ±1%）
+    不满足要求，必须排除——这正是"参数匹配把 ±1% 的行配成 ±5% 的料"的事故来源。
+    """
+    want = _tolerance_percent(bom_tolerance)
+    if want is None:
+        return ""
+    have = _tolerance_percent(lib_tolerance)
+    if have is None:
+        return "unknown"
+    if have == want:
+        return "same"
+    return "tighter" if have < want else "looser"
+
+
+def parse_bom_tolerance(name: str, footprint: str | None = None, comp_type: str | None = None) -> str:
+    """从 BOM 值/说明文本里提取阻容精度，返回 '±1%'；不是阻容或没写精度时返回 ''。
+
+    只有文本本身能被识别为阻容值时才提取，避免把 '湿度传感器 0-100%RH' 这类
+    描述里的百分数误当精度。
+    """
+    text = str(name or "").strip()
+    if not text:
+        return ""
+    if comp_type is None:
+        comp_type, _ = parse_bom_rc_value(text, footprint)
+    if comp_type is None:
+        return ""
+    tol = _pct_tolerance(text) or _code_tolerance(text, comp_type)
+    return f"±{tol}" if tol else ""
+
+
+def resolve_bom_tolerance(tolerance: str, value: str = "", footprint: str | None = None,
+                          description: str = "") -> str:
+    """BOM 行精度：显式精度列优先；没给精度列时从 Name/Description 里提取。
+
+    EDA 导出的 BOM 往往没有精度列，精度写在值里（'10kΩ±1%'、'0.1μF/16V ±10%'）
+    或说明里（'RES 10K 1% 0402'）。不提取的话参数匹配会跳过精度核对。
+    """
+    given = str(tolerance or "").strip()
+    if given:
+        return given
+    for text in (value, description):
+        tol = parse_bom_tolerance(text, footprint)
+        if tol:
+            return tol
+    return ""
 
 
 def rc_values_equal(a: float, b: float) -> bool:

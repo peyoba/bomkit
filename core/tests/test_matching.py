@@ -57,3 +57,71 @@ class TestNonComponent:
         for device in ("Mounting_Hole", "Test-Point", "fiducial"):
             result = match_device(device, materials, rc_index, match_config=DEFAULT_MATCH_CONFIG)
             assert result["level"] == "non_component"
+
+
+class TestToleranceVerification:
+    """匹配时核对精度：精度必须一致才自动匹配；不一致的同值料只作备选（带精度关系）。"""
+
+    def test_looser_library_tolerance_is_not_matched(self):
+        materials = _materials([("01.0001", "贴片电阻", "10kΩ±5%/R0603")])
+        result = match_device(
+            "TD03G1002BT", materials, build_material_rc_index(materials),
+            name="10kΩ±1%", footprint="R0603", tolerance="±1%",
+        )
+        assert result["level"] == "none"
+        assert [a["code"] for a in result["alternatives"]] == ["01.0001"]
+        assert result["alternatives"][0]["tolerance_relation"] == "looser"
+
+    def test_same_tolerance_wins_and_no_alternative_needed(self):
+        materials = _materials([
+            ("01.0001", "贴片电阻", "10kΩ±5%/R0603"),
+            ("01.0002", "贴片电阻", "10kΩ±1%/R0603"),
+            ("01.0003", "贴片电阻", "10kΩ±0.1%/R0603"),
+        ])
+        result = match_device(
+            "TD03G1002BT", materials, build_material_rc_index(materials),
+            name="10kΩ±1%", footprint="R0603", tolerance="±1%",
+        )
+        assert result["level"] == "param"
+        assert result["code"] == "01.0002"
+        assert result["alternatives"] == []
+
+    def test_tighter_library_tolerance_is_only_an_alternative(self):
+        materials = _materials([("01.0001", "贴片电阻", "10kΩ±1%/R0603")])
+        result = match_device(
+            "TD03G1002BT", materials, build_material_rc_index(materials),
+            name="10kΩ±5%", footprint="R0603", tolerance="±5%",
+        )
+        assert result["level"] == "none"
+        assert result["alternatives"] == [
+            {"code": "01.0001", "name": "贴片电阻", "spec": "10kΩ±1%/R0603",
+             "tolerance": "1%", "tolerance_relation": "tighter"}
+        ]
+
+    def test_unknown_library_tolerance_is_only_an_alternative(self):
+        materials = _materials([("01.0001", "贴片电阻", "10kΩ/R0603")])
+        result = match_device(
+            "TD03G1002BT", materials, build_material_rc_index(materials),
+            name="10kΩ±1%", footprint="R0603", tolerance="±1%",
+        )
+        assert result["level"] == "none"
+        assert result["alternatives"][0]["tolerance_relation"] == "unknown"
+
+    def test_letter_code_material_spec_is_verified_too(self):
+        materials = _materials([("01.0001", "贴片电阻", "RC-0402-10K-J")])
+        result = match_device(
+            "0402WGF1002TCE", materials, build_material_rc_index(materials),
+            name="10kΩ±1%", footprint="R0402", tolerance="±1%",
+        )
+        # 库是 J=±5%，比 BOM 的 ±1% 松 → 不自动匹配，只作备选
+        assert result["level"] == "none"
+        assert result["alternatives"][0]["tolerance_relation"] == "looser"
+
+    def test_without_bom_tolerance_no_alternatives_are_split_out(self):
+        materials = _materials([("01.0001", "贴片电阻", "10kΩ±5%/R0603")])
+        result = match_device(
+            "TD03G1002BT", materials, build_material_rc_index(materials),
+            name="10kΩ", footprint="R0603",
+        )
+        assert result["level"] == "param"
+        assert result["code"] == "01.0001"
