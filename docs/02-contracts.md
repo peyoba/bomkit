@@ -250,7 +250,11 @@ Worker 消息协议：`{ id, fn, args }` 请求 / `{ id, ok, result | error }` �
 
 - `final_items`：analyze 返回的 `items`（含用户修改后的 `selected`/`manual_code`）。
 - `meta`：`{ "pcba_name": "", "pcba_model": "", "pcb_name": "", "pcb_model": "", "material_code": "" }`，键集合开放（output_template 的占位符/meta_cells 引用什么就传什么）。
-- 返回 xlsx 字节；JS 侧收到 Uint8Array 后 Blob 下载。文件名规则：`BOM_{pcba_model或输入文件名}_{yyyy-MM-dd}.xlsx`，前端生成。
+- 返回 xlsx 字节；JS 侧收到 Uint8Array 后 Blob 下载。文件名规则（2026-12 起，网页与 CLI 同一规则）：
+  `<PCBA型号>-BOM清单-<当天日期YYYYMMDD>.xlsx`，例如 `GW-A223-WK-01-V1.0-BOM清单-20261231.xlsx`。
+  PCBA 型号为空时退回输入文件名，都为空时用 `BOM清单-YYYYMMDD.xlsx`；文件名非法字符替换为 `_`。
+  规则实现：Python `bomcore.excel_api.default_output_filename`（CLI 默认输出，同名追加 `_1`）、
+  网页 `web/src/lib/outputName.ts`（下载，PCBA 型号用 core 返回的生效值，含继承自上一版的型号）。
 
 ### 6.4 错误格式
 

@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from bomcore.excel_api import convert_excel
+from bomcore.excel_api import convert_excel, default_output_filename
 from bomcore.lineage import load_lineage
 from bomcore.review_import import read_file
 from bomcore.schema import ProfileError
@@ -51,10 +51,13 @@ def _save_with_retry(path: str, data: bytes) -> None:
             time.sleep(1)
 
 
-def _generate_output_filename(input_file: str) -> str:
-    """非覆盖式默认输出路径（旧核心 107-123 行原样搬运）。"""
+def _generate_output_filename(input_file: str, pcba_model: str = "") -> str:
+    """默认输出路径：`<PCBA型号>-BOM清单-<YYYYMMDD>.xlsx`（PCBA型号为空时用输入文件名）。
+
+    已存在同名文件时追加 _1、_2… 避免覆盖；显式 `-o` 时仍按用户指定路径写入。
+    """
     input_path = Path(input_file)
-    base_name = f"{input_path.stem}_converted"
+    base_name = default_output_filename(pcba_model, fallback=input_path.stem)[: -len(".xlsx")]
     output_dir = input_path.parent
 
     output_path = output_dir / f"{base_name}.xlsx"
@@ -131,7 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--with-raw-model",
         action="store_true",
-        help="公司规则 v2 主表追加\"原始BOM型号（核对后删）\"列；默认 12 列对齐本地模板",
+        help="公司规则 v2 主表追加\"原始BOM型号（核对后删）\"列；默认 13 列（本地模板列 + 末尾精度列）",
     )
     parser.add_argument(
         "--old",
@@ -162,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        output_file = args.output_file or _generate_output_filename(args.input_file)
+        output_file = args.output_file
         bom_rows = read_file(args.input_file, args.bom_sheet)["rows"]
         material_rows = (
             read_file(args.material_code_file, args.material_sheet)["rows"]
@@ -202,6 +205,11 @@ def main(argv: list[str] | None = None) -> int:
                 ) else "legacy",
             }
         )
+        if not output_file:
+            # 默认文件名用生效后的 PCBA 型号（可能继承自上一版 BOM）
+            output_file = _generate_output_filename(
+                args.input_file, (result.get("meta") or {}).get("pcba_model", "")
+            )
         _save_with_retry(output_file, result["data"])
     except ProfileError as exc:
         print(f"错误: {exc.message}")

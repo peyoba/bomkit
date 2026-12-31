@@ -4,6 +4,7 @@ import { Alert, Progress, message } from "antd";
 import { LocalTableInput } from "../components/LocalTableInput";
 import { OutputExample } from "../components/OutputExample";
 import { detectReviewInput } from "../lib/reviewInput";
+import { defaultOutputBaseName, defaultOutputName } from "../lib/outputName";
 import { getWorkerClient } from "../workers/singleton";
 import { useWorkerStore } from "../stores/workerStore";
 import { useSessionStore } from "../stores/sessionStore";
@@ -36,6 +37,7 @@ export function ExcelWorkspace({onActivityChange}: {onActivityChange?: (busy: bo
     onActivityChange?.(busy || reading);
     return () => onActivityChange?.(false);
   }, [busy, reading, onActivityChange]);
+  const bomStem = bom ? bom.file_name.replace(/\.[^.]+$/, "") : "";
   const format = useMemo(() => {
     if (!bom) return null;
     try {return detectReviewInput(bom.rows, platform);} catch {return null;}
@@ -53,7 +55,9 @@ export function ExcelWorkspace({onActivityChange}: {onActivityChange?: (busy: bo
         platform, meta, include_trace: trace, include_raw_model: rawModel});
       const bytes = new Uint8Array(converted.data);
       const url = URL.createObjectURL(new Blob([bytes], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
-      const requested = filename.trim() || bom.file_name.replace(/\.[^.]+$/, "") + "_converted.xlsx";
+      // 默认文件名：<PCBA型号>-BOM清单-<YYYYMMDD>.xlsx（型号可能继承自上一版 BOM，用 core 返回的生效值）
+      const effectiveModel = (converted.meta?.pcba_model ?? meta.pcba_model ?? "").trim();
+      const requested = filename.trim() || defaultOutputName(effectiveModel, bomStem);
       const a = document.createElement("a");
       a.href = url; a.download = (/\.xlsx$/i.test(requested) ? requested : requested + ".xlsx").replace(/[\\/]/g, "_");
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -129,7 +133,7 @@ export function ExcelWorkspace({onActivityChange}: {onActivityChange?: (busy: bo
                     <label className="e-field-label" htmlFor="output-name">输出文件名</label>
                     <div className="e-filename">
                       <input className="e-input" id="output-name" aria-label="输出文件名" value={filename} disabled={busy}
-                        placeholder={bom ? bom.file_name.replace(/\.[^.]+$/, "") + "_converted" : "留空按输入文件名自动生成"}
+                        placeholder={bom ? defaultOutputBaseName(meta.pcba_model, bomStem) : "留空按 PCBA型号-日期自动生成"}
                         autoComplete="off" onChange={e => setExcelFilename(e.target.value)} />
                       {!/\.xlsx$/i.test(filename.trim()) && <span className="e-filename-suffix" aria-hidden="true">.xlsx</span>}
                     </div>

@@ -8,6 +8,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from dataclasses import asdict
+from datetime import date
 from importlib import resources
 
 from openpyxl import load_workbook
@@ -474,6 +475,28 @@ def _v2_layout(include_raw_model: bool):
     return columns, headers, widths
 
 
+_BOM_LIST_WORD = "BOM清单"
+_INVALID_FILENAME_CHARS = re.compile(r'[\\/:*?"<>|\r\n\t]+')
+
+
+def _safe_filename_part(text) -> str:
+    """文件名片段：去掉 Windows 不允许的字符与首尾空格/点。"""
+    return _INVALID_FILENAME_CHARS.sub("_", str(text or "")).strip().strip(" .")
+
+
+def default_output_filename(pcba_model: str = "", fallback: str = "", day: date | None = None) -> str:
+    """默认保存/下载文件名：`<PCBA型号>-BOM清单-<当天日期YYYYMMDD>.xlsx`。
+
+    PCBA 型号为空时退回 fallback（通常是输入文件名），都为空时用 `BOM清单-日期`。
+    网页端 `web/src/lib/outputName.ts` 用同一规则，避免两边不一致。
+    """
+    stamp = (day or date.today()).strftime("%Y%m%d")
+    prefix = _safe_filename_part(pcba_model) or _safe_filename_part(fallback)
+    base = f"{prefix}-{_BOM_LIST_WORD}-{stamp}" if prefix else f"{_BOM_LIST_WORD}-{stamp}"
+    return f"{base}.xlsx"
+
+
+
 _EMPTY_BOARD_SUFFIX = re.compile(r"[（(]\s*空\s*[)）]\s*$")
 
 
@@ -793,4 +816,6 @@ def convert_excel(args: dict) -> dict:
         "material_format": {"none": "未提供", "kingdee": "金蝶完整物料表", "legacy": "旧简易物料表"}[
             analysis["material_kind"]
         ],
+        # 生效后的表头信息（含从上一版 BOM 继承的 PCBA 名称/型号），供默认文件名使用
+        "meta": meta,
     }

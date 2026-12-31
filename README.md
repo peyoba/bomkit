@@ -67,7 +67,7 @@
 ## 默认流程
 
 1. 选择BOM与可选物料表；可切换工作表。嘉立创Device列可选；支持已验证的Altium、Cadence及TXT变体。
-2. 可选填写PCBA/PCB信息、输出文件名。物料表支持金蝶完整格式，以及“规格、物料编码、金蝶系统型号”的旧简易格式。
+2. 可选填写PCBA/PCB信息、输出文件名。物料表支持金蝶完整格式，以及“规格、物料编码、金蝶系统型号”的旧简易格式。**输出文件名留空时按 `<PCBA型号>-BOM清单-<当天日期YYYYMMDD>.xlsx` 自动生成**（如 `GW-A223-WK-01-V1.0-BOM清单-20261231.xlsx`；型号继承自上一版 BOM 时用继承值，仍为空则退回输入文件名），手填则按手填名。
 3. 点击“生成 Excel，在表格中校对”，直接下载，没有网页逐项确认步骤。
 4. 在Excel保留正确候选并删除多余候选，补充未匹配项，核对数量，再按公司流程审核。
 
@@ -100,7 +100,7 @@ CLI与默认网页使用相同Excel转换核心，保留原参数和输出防覆
       --pcba-name "PCBA名称" --pcba-model "PCBA型号" \
       --pcb-name "空板名称" --pcb-model "空板型号"
 
-新增可选参数：--platform auto|jlc|altium|cadence、--bom-sheet、--material-sheet、--with-trace、--with-raw-model。CLI默认不加附表，保持旧单主表形式（末尾带 `精度` 列，共 13 列）；`--with-raw-model` 只在谱系/v2 输出里追加"原始BOM型号（核对后删）"列（14 列）。不指定-o时使用不重名文件；显式-o按用户指定位置写入。
+新增可选参数：--platform auto|jlc|altium|cadence、--bom-sheet、--material-sheet、--with-trace、--with-raw-model。CLI默认不加附表，保持旧单主表形式（末尾带 `精度` 列，共 13 列）；`--with-raw-model` 只在谱系/v2 输出里追加"原始BOM型号（核对后删）"列（14 列）。不指定 `-o` 时输出到输入文件旁，文件名按 `<PCBA型号>-BOM清单-<当天日期YYYYMMDD>.xlsx`（没给 `--pcba-model` 且上一版也没有时退回输入文件名），同名已存在则追加 `_1`、`_2`…；显式 `-o` 按用户指定位置写入。
 
 ## 回归
 

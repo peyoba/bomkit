@@ -433,3 +433,10 @@ def test_reference_table_requires_same_tolerance():
     assert items["R2"]["match"]["level"] == "alternative"
     assert items["R2"]["match"]["candidates"][0]["code"] == "01.01.001.00001"
     assert items["R2"]["match"]["alternative_details"][0]["tolerance_relation"] == "tighter"
+
+
+def test_convert_excel_returns_effective_meta_for_default_filename():
+    """返回值里的 meta 是生效后的表头（PCBA 型号可能继承自上一版 BOM）。"""
+    result = convert_excel({"bom_rows": NEW_BOM, "material_rows": MATERIAL, "previous_rows": PREVIOUS})
+    assert result["meta"]["pcba_name"] == "OLD-BOARD"
+    assert result["meta"]["pcba_model"] == "OLD-V1.0"

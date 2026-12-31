@@ -126,14 +126,41 @@ def test_cli_keeps_original_flags_and_old_material_format(tmp_path):
     assert len(w.sheetnames) == 1
 
 
+def test_default_output_filename_rule():
+    """默认保存文件名：<PCBA型号>-BOM清单-<当天日期YYYYMMDD>.xlsx。"""
+    from datetime import date
+
+    from bomcore.excel_api import default_output_filename
+
+    day = date(2026, 12, 31)
+    assert default_output_filename("GW-A223-WK-01-V1.0", "输入名", day) == "GW-A223-WK-01-V1.0-BOM清单-20261231.xlsx"
+    assert default_output_filename("", "输入名", day) == "输入名-BOM清单-20261231.xlsx"
+    assert default_output_filename("", "", day) == "BOM清单-20261231.xlsx"
+    assert default_output_filename("GW/A223:01", "", day) == "GW_A223_01-BOM清单-20261231.xlsx"
+
+
+def test_cli_default_filename_uses_pcba_model(tmp_path):
+    from datetime import date
+
+    path = tmp_path / "新版BOM.xlsx"
+    _xlsx(path, [HEADER, ["A", "U1", "1", "SOIC8", "A"]])
+    assert main([str(path), "--pcba-model", "GW-A223-WK-01-V1.0"]) == 0
+    expected = tmp_path / f"GW-A223-WK-01-V1.0-BOM清单-{date.today():%Y%m%d}.xlsx"
+    assert expected.exists()
+
+
 def test_cli_auto_filename_no_clobber_and_optional_trace(tmp_path):
+    """没给 PCBA 型号时退回输入文件名；同名不覆盖，追加 _1。"""
+    from datetime import date
+
     path = tmp_path / "bom.xlsx"
     _xlsx(path, [HEADER, ["A", "U1", "1", "SOIC8", "A"]])
-    sentinel = tmp_path / "bom_converted.xlsx"
+    auto_name = f"bom-BOM清单-{date.today():%Y%m%d}.xlsx"
+    sentinel = tmp_path / auto_name
     sentinel.write_bytes(b"keep")
     assert main([str(path), "--with-trace"]) == 0
     assert sentinel.read_bytes() == b"keep"
-    assert len(load_workbook(tmp_path / "bom_converted_1.xlsx").sheetnames) == 3
+    assert len(load_workbook(tmp_path / auto_name.replace(".xlsx", "_1.xlsx")).sheetnames) == 3
 
 
 def test_cli_permission_error_retries_three_times(monkeypatch, tmp_path):

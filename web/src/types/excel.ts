@@ -25,4 +25,6 @@ export interface ExcelResult {
     output_rows: number; display_quantity: number;
     /** 谱系匹配：上一版位号继承 / 参考表命中的项数（仅公司规则 v2 路径返回）。 */
     previous?: number; reference?: number};
+  /** 生效后的表头信息（含从上一版 BOM 继承的 PCBA 名称/型号），供默认文件名使用。 */
+  meta?: {pcba_name: string; pcba_model: string; pcb_name: string; pcb_model: string};
 }
